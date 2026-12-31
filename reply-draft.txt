@@ -1,0 +1,3 @@
+compression writes repeated stuff once, then points back to it. zip the result and there's little left to replace.
+five books: 6,464,895 bytes, 2,410,430 zipped, 2,411,281 re-zipped. no better tech lets every file shrink forever.
+https://infohata.github.io/zip-twice/

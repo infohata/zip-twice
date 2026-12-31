@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why can't you keep zipping a ZIP?</title>
+<meta name="description" content="An interactive explanation of lossless compression, with measured results from ZIP, gzip, xz and Zstandard.">
+<style>
+:root{color-scheme:light dark;--bg:#f6f3eb;--card:#fffdf8;--ink:#202b2b;--muted:#596562;--line:#dddcd0;--soft:#eeece1;--accent:#087f70;--accent2:#c75b32;--mark:#c9eddf;--source:#ffe2ad;--ref:#ead9fa;--bad:#b93434;--badbg:#f9dddd;--c0:#087f70;--c1:#c75b32;--c2:#6554b7;--c3:#2879a8;}
+@media(prefers-color-scheme:dark){:root{--bg:#111b1b;--card:#192625;--ink:#edf1e9;--muted:#aab8b2;--line:#334440;--soft:#223230;--accent:#6bd6bd;--accent2:#f19b70;--mark:#1d574b;--source:#66502b;--ref:#4b3862;--bad:#ff9d92;--badbg:#562e2d;--c0:#6bd6bd;--c1:#f19b70;--c2:#b5a4ff;--c3:#78c1ec;}}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:16px}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1050px;margin:auto;padding:0 24px 48px}a{color:var(--accent);text-underline-offset:3px}
+h1,h2,h3{line-height:1.15;letter-spacing:-.025em;margin:0 0 16px}h1{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(42px,7vw,76px);letter-spacing:-.045em;max-width:850px;margin-bottom:24px}h2{font-family:Georgia,"Times New Roman",serif;font-weight:500;font-size:clamp(30px,4vw,42px)}h3{font-size:20px;letter-spacing:-.01em}p{margin:0 0 16px}
+header{padding:64px 0 36px}.eyebrow{font:700 12px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);margin-bottom:18px}
+.lead{font-size:21px;max-width:760px;color:var(--muted)}blockquote{margin:28px 0;padding:4px 0 4px 20px;border-left:3px solid var(--accent2);color:var(--muted);font-size:16px}
+section{margin-top:64px}.section-no{color:var(--accent)}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px;margin-top:20px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}.stat .label,.label{display:block;color:var(--muted);font-size:14px;font-weight:600}.stat strong{display:block;font:650 clamp(25px,3.5vw,37px)/1.25 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:-.04em;margin:5px 0}.small,.note{font-size:14px;color:var(--muted)}.note{margin-top:14px;margin-bottom:0}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px;margin-top:30px}nav a{text-decoration:none}
+button,select,textarea{font:inherit;color:var(--ink)}button,select{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:8px 13px;min-height:42px}button{cursor:pointer;font-weight:600;font-size:14px}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}button.primary{background:var(--accent);border-color:var(--accent);color:var(--card)}button[aria-pressed=true]{background:var(--mark);border-color:var(--accent)}:focus-visible{outline:3px solid var(--c3);outline-offset:3px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:0 0 18px}.inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}.between{justify-content:space-between}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);padding:14px;border-radius:10px;font-size:13px;line-height:1.6}
+.lane{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;margin:12px 0;min-height:105px}.tokens{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px;align-items:center}.tok{font:15px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;padding:5px 7px;border-radius:6px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;border:1px solid transparent}.tok.current{background:var(--mark);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.tok.source{background:var(--source);border-color:var(--accent2)}.tok.ref{background:var(--ref);border-color:var(--c2)}.tok.done{color:var(--muted)}.hex{font-size:13px;padding:4px 5px}
+.anim-status{min-height:54px;margin:16px 0 0;font-weight:550}.legend{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:var(--muted);margin:12px 0 0}.legend span{display:inline-flex;align-items:center;gap:6px}.swatch{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c0)}
+progress{width:100%;height:7px;accent-color:var(--accent);margin:18px 0 0;display:block}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--muted);font-family:system-ui,sans-serif}
+.tablewrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px;margin-top:18px}table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{background:var(--soft);font-weight:650}tr:last-child td{border-bottom:0}caption{text-align:left;padding:10px 12px;font-weight:650}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;font-size:15px}.formula{font:15px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:14px 16px;border-radius:10px;margin:16px 0;overflow-wrap:anywhere}
+.callout{background:var(--mark);border-radius:14px;padding:20px 24px;margin:20px 0;font-size:18px}.callout p:last-child{margin:0}
+.pg-row{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:10px 0 22px}.pg-file{text-align:center;border:1px solid var(--line);border-radius:9px;padding:8px 2px;font:600 15px/1.3 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--bg)}.pg-file.done{background:var(--mark);border-color:var(--accent)}.pg-file.collision{background:var(--badbg);border-color:var(--bad);color:var(--bad)}
+.boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px}.box{min-width:0;padding:10px 4px;border:1px dashed var(--muted);background:var(--bg);font:13px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;min-height:96px;display:flex;flex-direction:column;gap:5px;align-items:center}.box .content{font-weight:700;font-size:16px;overflow-wrap:anywhere;max-width:100%}.box.filled{border-style:solid;border-color:var(--accent);background:var(--mark)}.box.collision{border-style:solid;border-color:var(--bad);background:var(--badbg);color:var(--bad)}.box small{font-size:11px;color:var(--muted);font-weight:400}
+textarea{width:100%;min-height:120px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:12px;font:15px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;margin:8px 0 12px}
+.trybars{margin:20px 0}.tryrow{display:grid;grid-template-columns:90px minmax(0,1fr) 105px;gap:12px;align-items:center;margin:10px 0;font-size:14px}.track{height:22px;background:var(--soft);border-radius:5px;overflow:hidden}.fill{height:100%;background:var(--accent);border-radius:5px;transition:width .2s}.tryrow:last-child .fill{background:var(--accent2)}.num{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;text-align:right}
+footer{margin-top:72px;border-top:1px solid var(--line);padding-top:30px;font-size:14px;color:var(--muted)}footer h2{font-size:28px;color:var(--ink)}footer li{margin:8px 0}ul{padding-left:22px}.hist-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}.entropy{font:650 18px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent)}.histogram+.histogram{border-top:1px solid var(--line);margin-top:22px;padding-top:22px}
+.check{display:inline-flex;gap:6px;align-items:center;font-size:14px;cursor:pointer}input[type=checkbox]{accent-color:var(--accent)}
+@media(max-width:680px){main{padding:0 14px 32px}header{padding:34px 0 26px}.lead{font-size:18px}section{margin-top:44px}.card{padding:15px;border-radius:13px}.grid,.two{grid-template-columns:1fr}.stat{padding:14px 16px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 10px}.stat strong{grid-column:2;grid-row:1/3;font-size:23px}.stat .small{grid-column:1}.pg-row{grid-template-columns:repeat(4,minmax(0,1fr))}.boxes{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.lane{padding:12px}.tok{font-size:13px}.tryrow{grid-template-columns:65px minmax(0,1fr) 85px;gap:7px;font-size:12px}.callout{padding:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">A small experiment with lossless compression</div>
+<h1>Why can't you keep zipping a ZIP?</h1>
+<p class="lead">The first round replaces repeated patterns with shorter descriptions. Run it again and there's very little left to shorten.</p>
+<blockquote>“If you keep compressing it over and over, why couldn't it eventually shrink down to 1 MB, or even 1 KB? … Is it just that our current technology isn't good enough?”<br><a href="https://x.com/xianghu73574129/status/2138333508343156831">Jennifer's question on X</a></blockquote>
+<div class="grid" id="hero"></div>
+<p class="note">Measured with ZIP on five Project Gutenberg books. Every round was also decompressed, and each one gave back exactly the file that went in.</p>
+<nav aria-label="Contents"><a href="#simple">The simple answer</a><a href="#animation">See it happen</a><a href="#measured">Measurements</a><a href="#entropy">Byte patterns</a><a href="#counting">Why there's a limit</a><a href="#try">Try your own text</a></nav>
+</header>
+
+<section id="simple">
+<div class="eyebrow">01 / Explain it like I'm six</div>
+<h2>Say it once, then point back</h2>
+<p>Suppose you have to write: <strong>the moon is round. the moon is round.</strong> Instead of writing the second sentence again, you can write “repeat the last sentence.” Your friend can still read the whole thing.</p>
+<p>A ZIP file does something similar. It finds repeated chunks and saves short directions for finding them. It also gives shorter codes to the things that occur often. To get the original back, the computer follows those directions. Nothing is thrown away.</p>
+<p>Zip that result again and the compressor receives the shortened version. Most of the useful shortcuts are already there, so it writes a new file that's about the same size, plus a little packaging of its own.</p>
+<div class="callout"><p>And no, better computers can't make every file shrink forever. There simply aren't enough short files to give every longer file its own short version. <a href="#counting">Let's count them below.</a></p></div>
+</section>
+
+<section id="animation">
+<div class="eyebrow">02 / A tiny compressor</div>
+<h2>Watch the shortcuts happen</h2>
+<p>This is a simplified LZ77 compressor. ZIP and gzip use LZ77 together with another technique, Huffman coding, which gives frequent symbols shorter codes. <a href="https://www.rfc-editor.org/rfc/rfc1951.html">DEFLATE specification, RFC 1951</a></p>
+<div class="card">
+<div class="controls">
+<button class="primary" id="play">Play</button><button id="back">Back</button><button id="next">Next step</button><button id="resetAnim">Restart</button>
+</div>
+<div class="hist-head"><h3 id="animTitle" style="margin:0"></h3><span class="small" id="animStep"></span></div>
+<div class="lane"><span class="label" id="inputLabel"></span><div class="tokens" id="animInput"></div></div>
+<div class="lane"><span class="label" id="outputLabel"></span><div class="tokens" id="animOutput"></div></div>
+<p class="anim-status" id="animStatus" aria-live="polite"></p>
+<div class="legend"><span><i class="swatch" style="background:var(--source)"></i>Earlier copy</span><span><i class="swatch" style="background:var(--c0)"></i>Current chunk</span><span><i class="swatch" style="background:var(--c2)"></i>Back-reference</span></div>
+<progress id="animProgress" value="0" max="1" aria-label="Animation progress"></progress>
+</div>
+<p class="note">The sentence is an illustrative example. The output is computed by this page's toy compressor, described in <a href="#try">Try your own text</a>; it isn't the exact binary format of ZIP.</p>
+</section>
+
+<section id="measured">
+<div class="eyebrow">03 / Real tools, real files</div>
+<h2>One big drop, then almost flat</h2>
+<p>Each round takes the complete output file of the previous round and compresses it again with the same tool. No original file is fed back in.</p>
+<div class="card">
+<div class="controls" id="datasetTabs" role="group" aria-label="Input data"></div>
+<p class="small" id="datasetDesc"></p>
+<div class="controls" id="toolToggles" role="group" aria-label="Compressors shown" style="margin-top:16px"></div>
+<div id="sizeChart"></div>
+<div class="legend" id="sizeLegend"></div>
+<p class="note">Vertical axis starts at zero. MB = 1,000,000 bytes; KB = 1,000 bytes. Hover over or tap a bar for its exact size.</p>
+<p id="chartDetail" class="small" aria-live="polite" style="margin-top:8px"></p>
+<p id="measurementNote" style="margin:18px 0 0"></p>
+<div class="tablewrap"><table id="sizeTable"></table></div>
+</div>
+</section>
+
+<section id="entropy">
+<div class="eyebrow">04 / What the bytes look like</div>
+<h2>From recognizable text to an even spread</h2>
+<p>A file is a sequence of bytes, and each byte can have one of 256 values. Text uses some values much more than others: spaces, letters, newlines. After compression, the byte values are spread much more evenly.</p>
+<div class="card">
+<div class="controls">
+<label class="inline">Input <select id="histData" class="dataSelect"></select></label>
+<label class="inline">Compressor <select id="histTool"></select></label>
+<label class="check"><input type="checkbox" id="separateScale"> Scale each chart independently</label>
+</div>
+<div id="histograms"></div>
+<p class="note">Shared scale makes the flattened histograms easy to compare. With an independent scale, you can inspect the small variations in the compressed output. Counts include format headers.</p>
+</div>
+<div class="two" style="margin-top:24px">
+<div><h3>One level deeper: entropy</h3>
+<p>Count how often each byte value occurs, divide by the file's length, and call that fraction <em>p</em>. The order-zero byte entropy is:</p>
+<div class="formula">H = − Σ p<sub>i</sub> log<sub>2</sub>(p<sub>i</sub>)</div>
+</div>
+<div><p>It's zero if every byte is identical, and 8 bits per byte if all 256 values are equally common, which is the full 8 bits used to store a byte. <a href="https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf">Claude Shannon, 1948</a></p>
+<p>This number only counts individual bytes. It ignores order, so a file can have high byte entropy and still contain patterns. Compressed data looks random by this measure, but it isn't encrypted: anyone with a decompressor can recover it. A different compressor may still find something the first one missed.</p></div>
+</div>
+</section>
+
+<section id="counting">
+<div class="eyebrow">05 / The pigeonhole argument</div>
+<h2>There aren't enough smaller boxes</h2>
+<p>Forget compressors for a moment and just count. With three bits, you can make eight different files. There are only seven possible files with fewer than three bits, even counting the empty file.</p>
+<div class="card">
+<div class="controls">
+<label class="inline">File length <select id="pgBits"><option value="1">1 bit</option><option value="2">2 bits</option><option value="3" selected>3 bits</option><option value="4">4 bits</option><option value="5">5 bits</option></select></label>
+<button class="primary" id="pgNext">Place next file</button><button id="pgAll">Place all</button><button id="pgReset">Reset</button>
+</div>
+<p class="small">Choose where each file goes by clicking a shorter output, or let the buttons fill the boxes. A lossless decompressor needs every input to have a different output.</p>
+<span class="label" id="pgInputLabel"></span><div class="pg-row" id="pgFiles"></div>
+<span class="label" id="pgBoxLabel"></span><div class="boxes" id="pgBoxes" style="margin-top:10px"></div>
+<p class="anim-status" id="pgStatus" aria-live="polite"></p>
+<div class="formula" id="pgFormula"></div>
+</div>
+<p style="margin-top:22px">The same counting works for any length <em>n</em>. If you force every <em>n</em>-bit file into a shorter output, at least two different files end up sharing one output. The decompressor then has no way to know which original to restore.</p>
+<p>Real compressors can leave a file as it is or add a little overhead when they can't shrink it. Text and other structured files often get smaller. Random bytes generally don't.</p>
+<p>If a lossless compressor shrank every file, you could feed its output back into it and repeat forever. But a finite file can't get shorter forever. In fact, by the counting argument above, even the first pass must fail to shrink some inputs. This is a limit on lossless compression itself, not a missing feature in today's software. <a href="https://en.wikipedia.org/wiki/Lossless_compression#Limitations">Wikipedia: Lossless compression, Limitations</a></p>
+<div class="card">
+<h3>What about choosing a better compressor?</h3>
+<p>Using a different method on the <em>original</em> file can help. In this experiment, xz made a smaller first-round file from the books than ZIP did: <span id="compareXZ"></span>. You can also remove things you don't need, but then the process is no longer lossless.</p>
+<p style="margin:0">There's a small exception to “the second round always grows,” too. <span id="jsonException"></span> The second pass found a little remaining redundancy, and the following rounds grew again.</p>
+</div>
+</section>
+
+<section id="try">
+<div class="eyebrow">06 / Try it yourself</div>
+<h2>Your text, compressed twice</h2>
+<div class="card" style="margin-top:0">
+<label for="tryText" class="label">Type or paste some text (up to 2,000 characters)</label>
+<textarea id="tryText" maxlength="2000" spellcheck="false"></textarea>
+<div class="controls" style="margin:0"><button id="sampleRepeat">Repeated sentence</button><button id="sampleShort">Short text</button><button id="sampleRandom">Random bytes</button><button id="sampleClear">Clear</button></div>
+<div class="trybars" id="tryBars" aria-live="polite"></div>
+<p id="tryStatus" class="small"></p>
+<details><summary>Show the encoded bytes</summary><pre id="tryBytes"></pre></details>
+</div>
+<p style="margin-top:18px"><strong>How this toy compressor stores things:</strong> it reads UTF-8 bytes and looks back up to 255 bytes for a repeated sequence of at least 4 bytes, up to 255 bytes long. A literal takes one byte; a back-reference takes two (distance and length). Each group of up to eight tokens starts with one flag byte saying which tokens are which. Round 2 runs exactly the same algorithm on round 1's bytes. It's a teaching version without Huffman coding, so short or varied inputs can grow.</p>
+</section>
+
+<section id="method">
+<div class="eyebrow">07 / Check the work</div>
+<h2>How the measurements were made</h2>
+<div class="card">
+<p>The measurements ran on Linux with the commands and library calls below. The <code>zip</code> and <code>zstd</code> command-line programs weren't installed, so those two formats were produced through Python's <code>zipfile</code> and the system's libzstd. All sizes are the complete files in bytes.</p>
+<div id="methodCommands"></div>
+<p style="margin-top:18px">Every compressed round was decompressed and compared byte for byte with its input: <span id="verifiedCount"></span> checks passed. Download <a href="data.json">data.json</a> for exact sizes, histograms, entropy values and input checksums, or see the reproduction script <a href="measure.py">measure.py</a>. After rerunning it, run <code>python3 build.py</code> to refresh the data embedded in this page.</p>
+<div class="tablewrap"><table id="hashTable"></table></div>
+</div>
+</section>
+
+<footer>
+<h2>Sources</h2>
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/Lossless_compression#Limitations">Wikipedia, Lossless compression: Limitations</a>: the pigeonhole argument.</li>
+<li><a href="https://people.math.harvard.edu/~ctm/home/text/others/shannon/entropy/entropy.pdf">C. E. Shannon, “A Mathematical Theory of Communication,” 1948</a>: information entropy.</li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc1951.html">RFC 1951, DEFLATE</a>: LZ77 back-references and Huffman coding. <a href="https://www.rfc-editor.org/rfc/rfc1952.html">RFC 1952, gzip format</a>.</li>
+<li><a href="https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT">PKWARE ZIP specification</a>, <a href="https://tukaani.org/xz/xz-file-format.txt">XZ file format</a>, <a href="https://www.rfc-editor.org/rfc/rfc8878.html">RFC 8878, Zstandard</a>.</li>
+<li>Input data: <span id="bookLinks"></span>; <a href="https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml">IANA Service Name and Transport Protocol Port Number Registry</a>; Linux <code>/dev/urandom</code>.</li>
+</ul>
+<p id="footerMeasure"></p>
+</footer>
+</main>
+<script id="measurement-data" type="application/json">{"measured_at":"2026-12-31T04:01:36+01:00","versions":{"zip":"Python 3.13.5 zipfile, zlib 1.3.1","gzip":"gzip 1.13","xz":"xz (XZ Utils) 5.8.1","zstd":"libzstd 1.5.7"},"commands":{"zip":"Python zipfile: ZipFile.writestr(info, data), ZIP_DEFLATED, compresslevel=6","gzip":"gzip -n -6 -c","xz":"xz -6 -T1 -c","zstd":"libzstd: ZSTD_compress(dst, capacity, src, size, 3)"},"rounds":8,"round_trip_verified":true,"datasets":{"books":{"label":"Five Project Gutenberg books","description":"Five complete plain-text eBooks, concatenated without changes.","sources":[{"title":"War and Peace","url":"https://www.gutenberg.org/cache/epub/2600/pg2600.txt","size":3359610,"sha256":"2d5bb2ad5f422765e714617e21fa31bbaf8958aa79682c86fca6660fcc5d1b2b"},{"title":"Pride and Prejudice","url":"https://www.gutenberg.org/cache/epub/1342/pg1342.txt","size":772479,"sha256":"db9ada266958b1876bb95abedc2e9531813daafcb2ff9c6cf1218d1bfe856883"},{"title":"The Adventures of Sherlock Holmes","url":"https://www.gutenberg.org/cache/epub/1661/pg1661.txt","size":607606,"sha256":"922e2a12ccb43a4c9544c260b2166c6ad2097aeb5957faeee113f173bb857cd0"},{"title":"Frankenstein","url":"https://www.gutenberg.org/cache/epub/84/pg84.txt","size":448885,"sha256":"2b97b7f8aad508649481d8dd4f6b54f9b965ddb3ba634e9151c815f537b49e42"},{"title":"Moby-Dick","url":"https://www.gutenberg.org/cache/epub/2701/pg2701.txt","size":1276315,"sha256":"b5e88b71a1cda068e9ab1d94344c9d932338ba6da1a66def97a1aecd9cfcc87d"}],"size":6464895,"sha256":"1ba4f5f0cd894706a89e09efbc026e13e0d80c1645c6d4e72f4c3ee3e449ff40","results":{"zip":[{"size":6464895,"entropy":4.6226494561784985,"distinct":135,"histogram":[0,0,0,0,0,0,0,0,0,0,123340,0,0,123340,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1011499,6706,0,10,12,5,10,1,1010,1010,425,5,82180,6620,55340,66,490,1030,403,247,227,205,199,190,406,195,1649,8208,0,2,0,5579,0,10909,6922,4660,3661,4690,3398,2725,8068,21239,1105,1544,2764,6795,5263,3057,8595,382,4389,6742,12071,697,1455,5871,819,2542,130,207,0,207,4,2100,0,378768,66366,115512,213102,603784,103835,95209,308642,314676,4713,36065,190924,116742,340462,361377,77324,4952,279413,306089,425896,131227,48863,108155,6915,92219,4233,4,0,4,0,0,47969,8,1,0,86,0,0,0,0,2,0,0,0,0,1,1,0,0,1,10,4171,1,0,1,918,12031,0,0,15827,14996,0,0,33,3051,120,41,6,0,51,7,272,1145,37,240,0,1979,3,39,1,0,0,2765,6,0,35,3,0,0,977,0,58,33,0,1,0,0,44,10765,0,11,0,0,0,0,0,0,0,0,2,3,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,48050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":2410430,"entropy":7.99941369887026,"distinct":256,"delta":-4054465,"sha256":"f98ba80ac55a92a94f3b850ffbb260cce8828882f12144a916b42f311a7a6f37","histogram":[8964,8941,9040,9058,9045,8987,9018,9115,9181,8879,9407,9171,9404,9249,9485,9528,9286,9179,9272,8956,9699,9207,9424,9289,9118,9207,9454,9425,9465,9369,9542,9179,9156,9531,9234,9244,9045,9464,9207,9174,9313,9934,9707,9434,9752,9543,9441,9474,9145,9340,9318,9295,9650,9383,9797,9569,9697,9558,9574,9222,9764,9400,9240,9329,9127,9121,9527,9726,9294,9273,9314,9186,9267,9015,9627,9441,9471,9544,9590,9515,9339,9574,9814,9939,9658,9747,9911,9483,9506,9663,9458,9394,9274,9746,9357,9256,9052,9332,9167,9806,9377,9856,9554,9414,9350,9672,9453,9417,9725,9961,9556,9397,9345,9447,9690,9533,9695,9396,9480,9393,9319,9384,9493,9146,9126,9140,9277,8889,9108,8843,9084,9177,9205,9374,9674,9798,9304,9254,9434,9452,9370,9669,9333,9478,9108,9250,9351,9240,9921,9819,9726,9619,9708,9537,9675,9885,9744,9521,9491,9294,9263,9781,9236,9351,9540,9938,10092,9852,9527,9609,9880,9840,9754,9603,9489,9110,9302,9624,9791,9836,9519,9641,9670,9575,8984,9510,9373,9677,9090,9331,9285,9094,8889,9262,9065,9458,9154,9501,9390,9501,9110,9382,9799,9849,9372,9945,9532,9445,9200,9377,9778,10140,9592,9663,9166,9414,9561,9707,9660,9623,9161,9681,9328,9004,9061,9291,9280,9483,9176,9745,9517,9483,9125,10098,9656,9304,9493,9550,9206,9096,9011,9340,9258,9594,9580,9358,9478,9042,8863,9327,9488,9176,9070,9136,8905,8442],"head_hex":["50","4b","03","04","14","00","00","00","08","00","00","00","21","00","0f","f3","ae","b8","4c","c7","24","00","7f","a5","62","00","08","00","00","00","64","61"]},{"size":2411281,"entropy":7.999425672828931,"distinct":256,"delta":851,"sha256":"1562813ca671b4ac96d14fd4ab006792582229606fad0eca5c1a099dc6d1ac1c","histogram":[9124,8946,9041,9070,9048,9003,9019,9134,9190,8898,9415,9188,9407,9252,9485,9534,9288,9182,9275,8960,9701,9210,9425,9292,9119,9207,9453,9425,9465,9370,9542,9174,9158,9533,9233,9242,9046,9463,9213,9173,9312,9932,9707,9433,9754,9543,9443,9475,9150,9340,9320,9299,9650,9386,9797,9570,9696,9558,9573,9222,9763,9401,9241,9329,9275,9122,9525,9727,9292,9273,9313,9187,9267,9016,9629,9443,9470,9543,9589,9515,9338,9573,9814,9941,9656,9747,9911,9484,9506,9663,9459,9400,9278,9745,9361,9258,9052,9335,9167,9807,9377,9858,9553,9416,9350,9675,9452,9418,9726,9961,9556,9398,9345,9447,9690,9533,9696,9399,9479,9397,9320,9390,9492,9146,9126,9140,9276,8889,9107,8841,9081,9175,9200,9371,9675,9797,9302,9252,9434,9452,9369,9668,9334,9478,9107,9249,9352,9241,9923,9819,9728,9621,9707,9537,9673,9886,9744,9524,9490,9298,9264,9782,9237,9349,9539,9934,10095,9851,9527,9608,9880,9841,9757,9603,9488,9106,9300,9624,9789,9836,9518,9644,9674,9579,8981,9510,9372,9678,9089,9332,9291,9243,8891,9262,9066,9461,9152,9503,9389,9503,9109,9383,9804,9850,9374,9946,9533,9446,9201,9377,9778,10142,9593,9664,9164,9414,9560,9708,9659,9623,9163,9680,9327,9011,9064,9291,9279,9483,9176,9753,9518,9487,9126,10099,9660,9306,9494,9551,9213,9102,9018,9345,9268,9597,9597,9367,9500,9048,8882,9326,9505,9179,9082,9136,8910,8444]},{"size":2412135,"entropy":7.9994335737202045,"distinct":256,"delta":854,"sha256":"bb72e4d7d0781603283fe18ea076b78f6b26e0dbb76fe36395a68fd683ca3f49"},{"size":2412967,"entropy":7.9994391923369035,"distinct":256,"delta":832,"sha256":"7c8a3a4c9ae1d0de06eb7d3d556fa86604b6df3de8659adb39ae5b35ae0af0e1"},{"size":2413821,"entropy":7.999437800962616,"distinct":256,"delta":854,"sha256":"48ae1ab0db9e5dbeb33848261ccef5c561944172bb0db9abb37a71a39647e12a"},{"size":2414662,"entropy":7.99943149358898,"distinct":256,"delta":841,"sha256":"b23ff81ea279e636b8ccd2cc2fa89aeb4657d3c419e596feaaaf549c537316e9"},{"size":2415503,"entropy":7.99941931003584,"distinct":256,"delta":841,"sha256":"4365eb6b8788c0f72a6a3846e95d15dfaae5ebc6ddc5a9f90e85395ec83c7544"},{"size":2416341,"entropy":7.999405398081643,"distinct":256,"delta":838,"sha256":"dfb68d8d1921022b7bdeddaf6248b8ee4472aa423479e89f7dd7d43a0d01ef49"}],"gzip":[{"size":6464895,"entropy":4.6226494561784985,"distinct":135,"histogram":[0,0,0,0,0,0,0,0,0,0,123340,0,0,123340,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1011499,6706,0,10,12,5,10,1,1010,1010,425,5,82180,6620,55340,66,490,1030,403,247,227,205,199,190,406,195,1649,8208,0,2,0,5579,0,10909,6922,4660,3661,4690,3398,2725,8068,21239,1105,1544,2764,6795,5263,3057,8595,382,4389,6742,12071,697,1455,5871,819,2542,130,207,0,207,4,2100,0,378768,66366,115512,213102,603784,103835,95209,308642,314676,4713,36065,190924,116742,340462,361377,77324,4952,279413,306089,425896,131227,48863,108155,6915,92219,4233,4,0,4,0,0,47969,8,1,0,86,0,0,0,0,2,0,0,0,0,1,1,0,0,1,10,4171,1,0,1,918,12031,0,0,15827,14996,0,0,33,3051,120,41,6,0,51,7,272,1145,37,240,0,1979,3,39,1,0,0,2765,6,0,35,3,0,0,977,0,58,33,0,1,0,0,44,10765,0,11,0,0,0,0,0,0,0,0,2,3,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,48050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":2407779,"entropy":7.999411961998534,"distinct":256,"delta":-4057116,"sha256":"664a620d095daad6386e782c7895332bf4afbc0999d9600e8564301d428efc59","histogram":[9041,9049,8999,8938,9082,9170,9024,9146,9082,9024,9322,9132,9246,9217,9501,9296,9269,9162,9110,9012,9599,9272,9405,9043,9244,9132,9530,9440,9466,9396,9423,9165,9178,9508,9328,9007,9010,9360,9273,9087,9554,9998,9526,9508,9581,9517,9273,9245,9159,9626,9421,9357,9658,9400,9977,9645,9737,9656,9673,9217,9657,9319,9330,9104,9053,9226,9269,9652,9233,9303,9552,9383,9285,9315,9865,9635,9460,9656,9609,9513,9332,9461,9633,9768,9388,9701,9854,9439,9208,9771,9387,9389,9089,9470,9127,9038,9133,9543,9402,9570,9403,9837,9743,9513,9606,9526,9651,9407,9711,9754,9486,9554,9116,9384,9657,9631,9462,9390,9424,9287,9389,9623,9424,9101,9364,9469,9241,8934,8982,9094,9204,9223,8939,9484,9593,9721,9221,8954,9451,9354,9472,9401,9222,9549,9195,9380,9383,9437,9824,9680,9633,9481,9374,9444,9726,9978,9730,9530,9465,9234,9111,9725,9313,9536,9438,9901,9946,9829,9606,9639,9738,9816,9437,9492,9464,9241,9457,9568,9668,9811,9568,9489,9609,9379,8976,9787,9402,9745,9200,9362,9189,9052,8760,9027,8926,9541,9175,9554,9613,9652,9080,9395,9945,9504,9341,9876,9711,9419,9211,9274,9614,10133,9442,9761,9511,9257,9429,9622,9630,9618,9371,9680,9266,9317,8801,9286,9224,9382,9219,9754,9619,9586,9164,10129,9509,9195,9681,9678,9184,9103,8826,9289,9212,9364,9798,9284,9531,9145,8881,9186,9698,9043,9064,9531,8904,8377],"head_hex":["1f","8b","08","00","00","00","00","00","00","03","ec","5c","cd","6e","1c","47","92","be","13","e0","3b","a4","b0","17","db","68","d1","92","66","d6","33","d0"]},{"size":2408167,"entropy":7.99941811417063,"distinct":256,"delta":388,"sha256":"feda44c2995ccc665e1a69fc780f715057b1279467b2b5b0b8db44b4ca1a6d40","histogram":[9121,9050,8999,8939,9082,9171,9024,9146,9083,9024,9322,9133,9248,9218,9504,9299,9271,9163,9112,9019,9601,9278,9407,9046,9247,9135,9536,9442,9468,9399,9426,9168,9180,9508,9331,9008,9011,9360,9274,9089,9554,9999,9526,9508,9581,9517,9274,9245,9159,9627,9421,9357,9658,9402,9978,9645,9737,9656,9673,9217,9657,9319,9331,9104,9053,9226,9269,9652,9233,9303,9552,9383,9285,9315,9865,9635,9460,9656,9609,9513,9332,9461,9633,9768,9388,9701,9854,9439,9208,9771,9387,9389,9089,9470,9127,9038,9133,9543,9402,9571,9403,9837,9743,9513,9606,9526,9651,9407,9711,9754,9486,9554,9116,9384,9657,9631,9462,9390,9424,9287,9389,9623,9424,9101,9364,9469,9241,9007,9055,9094,9204,9223,8939,9484,9593,9721,9221,8954,9451,9355,9472,9401,9222,9549,9195,9380,9383,9437,9824,9680,9633,9481,9374,9444,9726,9978,9730,9530,9465,9234,9111,9725,9314,9536,9438,9901,9946,9829,9606,9639,9738,9816,9437,9492,9464,9241,9457,9568,9668,9811,9568,9489,9609,9379,8976,9787,9402,9745,9200,9363,9189,9052,8760,9028,8926,9541,9175,9554,9613,9652,9080,9396,9947,9504,9341,9876,9712,9419,9211,9275,9614,10133,9442,9761,9512,9257,9432,9623,9630,9618,9372,9683,9266,9319,8803,9289,9227,9384,9221,9760,9622,9589,9167,10131,9515,9197,9687,9680,9185,9105,8829,9292,9214,9366,9799,9284,9531,9145,8881,9186,9699,9043,9064,9531,8904,8377]},{"size":2408555,"entropy":7.9994230617820214,"distinct":256,"delta":388,"sha256":"92d37b5f375af22345a68defa67a4aa1e1e19c6846eb189eedb33ff46946812f"},{"size":2408943,"entropy":7.999427161493819,"distinct":256,"delta":388,"sha256":"31430b8bd2c1829e420b02951e91d1001c3f14801bcad47caa211f9dc2ce038d"},{"size":2409331,"entropy":7.9994301957053535,"distinct":256,"delta":388,"sha256":"69a734e34b6ff39fd4f0812a89017aba7856d9080008c8436c72ffcf66a8b854"},{"size":2409719,"entropy":7.999431904343995,"distinct":256,"delta":388,"sha256":"f6604c498dca1c0b782cc2c5c64e1b53912d6fa57db86e7c5ba7363d8e4bda47"},{"size":2410096,"entropy":7.999439873957269,"distinct":256,"delta":377,"sha256":"274542079eb45610b8150b684af23baf5c7fbe19a02a8346dcc1c30ae6bac415"},{"size":2410484,"entropy":7.999439673829888,"distinct":256,"delta":388,"sha256":"febe9ceb49a144446d028e25caea1b86a92fd4a0416286ac4bb4b28e5da48952"}],"xz":[{"size":6464895,"entropy":4.6226494561784985,"distinct":135,"histogram":[0,0,0,0,0,0,0,0,0,0,123340,0,0,123340,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1011499,6706,0,10,12,5,10,1,1010,1010,425,5,82180,6620,55340,66,490,1030,403,247,227,205,199,190,406,195,1649,8208,0,2,0,5579,0,10909,6922,4660,3661,4690,3398,2725,8068,21239,1105,1544,2764,6795,5263,3057,8595,382,4389,6742,12071,697,1455,5871,819,2542,130,207,0,207,4,2100,0,378768,66366,115512,213102,603784,103835,95209,308642,314676,4713,36065,190924,116742,340462,361377,77324,4952,279413,306089,425896,131227,48863,108155,6915,92219,4233,4,0,4,0,0,47969,8,1,0,86,0,0,0,0,2,0,0,0,0,1,1,0,0,1,10,4171,1,0,1,918,12031,0,0,15827,14996,0,0,33,3051,120,41,6,0,51,7,272,1145,37,240,0,1979,3,39,1,0,0,2765,6,0,35,3,0,0,977,0,58,33,0,1,0,0,44,10765,0,11,0,0,0,0,0,0,0,0,2,3,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,48050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":1814348,"entropy":7.999905934094541,"distinct":256,"delta":-4650547,"sha256":"4a7fe4163a2d09404d24b961b8e8ed578f9a83a656136b781131d67e4c3f41ac","histogram":[7208,7126,6936,7090,7005,7200,7119,7133,7109,7067,7071,6962,7103,7064,7025,7119,7088,7127,7061,7041,6998,7198,7189,7103,7110,7004,7087,7143,7126,7011,7194,7077,7071,7098,7140,7046,7219,7047,7106,7252,7062,7175,7007,7059,7415,7166,7160,7094,7250,7049,7106,7020,7049,7009,7090,7074,7078,7125,7156,7145,7274,7077,7086,6930,7030,7176,7018,7153,7023,7229,7060,7062,6888,7083,7108,7087,7040,7163,7137,7136,6916,7085,7052,7152,7094,7224,7008,7196,6924,6985,7107,7110,7022,7116,6910,6965,7061,7203,7190,7201,7071,7193,7083,7066,7090,7076,7094,6925,7032,7017,7080,7091,7081,7169,7155,6966,7032,7221,6951,7011,7072,7190,7070,7162,7034,7032,7101,7152,6948,6977,6984,7045,7111,7070,7142,7094,7118,7108,7110,7143,7126,7021,7159,7015,7116,7141,7079,7096,7124,7204,7001,7052,7135,7108,7080,7077,6994,6943,7161,7079,7033,7080,7064,7039,7169,7251,7008,7042,7140,7160,6994,7189,7124,7110,7251,7073,7137,7053,7381,7082,7004,7110,7047,7252,7121,7178,7092,7044,7041,7165,7059,6929,7104,6990,7092,7110,7096,6986,7022,7018,6956,7039,7117,7199,6965,7101,7123,7116,7044,7147,7156,7126,7012,7101,7160,7133,6992,7065,7040,7028,7118,7025,7074,7060,7117,7120,7016,7128,6922,7125,7024,7091,6990,7186,7150,6860,7064,7115,6931,7096,6951,7060,7068,7030,7116,7160,7006,7193,7099,7217,7193,7230,6974,7083,7016,7059],"head_hex":["fd","37","7a","58","5a","00","00","04","e6","d6","b4","46","02","00","21","01","16","00","00","00","74","2f","e5","a3","e2","eb","b5","ef","fe","5d","00","2a"]},{"size":1814496,"entropy":7.999906144234591,"distinct":256,"delta":148,"sha256":"703927213a45febc45fda055cf23d43eea9d505c23cb3f7dc448608238d2ebfa","histogram":[7222,7129,6967,7090,7008,7200,7119,7133,7109,7067,7071,6962,7103,7064,7025,7119,7088,7127,7062,7041,6998,7198,7190,7103,7110,7004,7087,7143,7126,7011,7194,7077,7071,7099,7140,7046,7219,7047,7106,7252,7062,7175,7007,7059,7415,7167,7160,7095,7250,7049,7106,7020,7049,7009,7090,7076,7078,7126,7156,7145,7274,7077,7086,6930,7030,7176,7018,7153,7023,7229,7061,7062,6888,7083,7108,7087,7040,7163,7138,7136,6916,7085,7052,7152,7094,7224,7008,7196,6925,6987,7109,7110,7022,7116,6910,6965,7061,7203,7190,7201,7071,7193,7083,7067,7090,7076,7094,6925,7032,7017,7082,7092,7081,7169,7156,6966,7033,7221,6951,7011,7072,7190,7071,7162,7034,7032,7101,7152,6948,6977,6984,7045,7111,7070,7142,7094,7118,7108,7110,7143,7126,7021,7159,7015,7116,7141,7079,7096,7125,7204,7001,7053,7135,7108,7081,7077,6995,6943,7161,7079,7033,7080,7064,7040,7169,7252,7008,7042,7142,7160,6995,7189,7126,7112,7252,7073,7137,7055,7384,7084,7005,7111,7050,7254,7121,7180,7092,7045,7041,7165,7060,6929,7105,6991,7092,7110,7098,6986,7022,7018,6956,7039,7117,7199,6966,7101,7123,7116,7044,7147,7156,7126,7012,7101,7161,7133,6992,7065,7040,7029,7118,7025,7075,7062,7117,7120,7016,7128,6922,7126,7025,7091,6990,7186,7150,6860,7093,7115,6931,7096,6951,7060,7068,7030,7116,7160,7006,7193,7099,7217,7193,7231,6974,7084,7016,7059]},{"size":1814644,"entropy":7.999906256814235,"distinct":256,"delta":148,"sha256":"1be53841128f6606c2acfd782d640021a11c8f0974865a862859cbd91afca24c"},{"size":1814792,"entropy":7.999905912773917,"distinct":256,"delta":148,"sha256":"1c2c67740e41baa8055363a96c7d3cd6800ae5fa5c723da55785ec2a420344d5"},{"size":1814940,"entropy":7.9999054723695675,"distinct":256,"delta":148,"sha256":"a49434ebfe6784b89934abc051a8c02196384e4bedec7233c4e41acc1e7fce7f"},{"size":1815088,"entropy":7.99990499962581,"distinct":256,"delta":148,"sha256":"59e2d32ae4b843a8e6a72e2dd79bc4185fa27001e25531037e7e827f2a3412c4"},{"size":1815236,"entropy":7.999904261368866,"distinct":256,"delta":148,"sha256":"e1bb952794a66a6096462495c8ce60b17cdc09aea724ada65f2dfbdaaa441e9a"},{"size":1815384,"entropy":7.9999032005825015,"distinct":256,"delta":148,"sha256":"872467ab5e20fcb526904ecd87f497eb589b961244e4111936ccbabc0378b632"}],"zstd":[{"size":6464895,"entropy":4.6226494561784985,"distinct":135,"histogram":[0,0,0,0,0,0,0,0,0,0,123340,0,0,123340,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1011499,6706,0,10,12,5,10,1,1010,1010,425,5,82180,6620,55340,66,490,1030,403,247,227,205,199,190,406,195,1649,8208,0,2,0,5579,0,10909,6922,4660,3661,4690,3398,2725,8068,21239,1105,1544,2764,6795,5263,3057,8595,382,4389,6742,12071,697,1455,5871,819,2542,130,207,0,207,4,2100,0,378768,66366,115512,213102,603784,103835,95209,308642,314676,4713,36065,190924,116742,340462,361377,77324,4952,279413,306089,425896,131227,48863,108155,6915,92219,4233,4,0,4,0,0,47969,8,1,0,86,0,0,0,0,2,0,0,0,0,1,1,0,0,1,10,4171,1,0,1,918,12031,0,0,15827,14996,0,0,33,3051,120,41,6,0,51,7,272,1145,37,240,0,1979,3,39,1,0,0,2765,6,0,35,3,0,0,977,0,58,33,0,1,0,0,44,10765,0,11,0,0,0,0,0,0,0,0,2,3,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,48050,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":2301205,"entropy":7.997893200576906,"distinct":256,"delta":-4163690,"sha256":"032b24f03587271e05158b6cd7953275746d5f20b1fe3688602b7da808d0ea92","histogram":[10915,10092,10058,9776,9991,9628,9605,9530,9876,9528,9420,9380,9711,9333,9500,9098,9857,9493,9783,9156,9631,9201,9404,9094,9633,9393,9349,9031,9388,9046,8976,8753,10314,9776,9831,9276,9986,9312,9319,8881,9921,9277,9464,8911,9244,9000,9185,8658,9697,9358,9318,8869,9349,8902,8932,8625,9356,8920,9089,8610,8942,8720,8764,8462,10199,9858,9714,9291,9877,9238,9239,9023,9949,9356,9119,8918,9333,8844,8885,8416,9824,9479,9361,8845,9227,8666,8758,8611,9263,8926,8781,8661,8800,8523,8575,8339,9647,9250,9264,9077,9376,9201,8711,8575,9171,9220,8864,8721,9014,8902,8519,8268,9330,9092,8943,8608,9093,8804,8753,8225,8904,8528,8519,8267,8658,8360,8416,8077,9759,9703,9639,9262,9511,9471,9243,8983,9585,9431,9321,9064,9224,9009,8913,8636,9925,9388,9256,8869,9362,8915,8937,8628,9256,9034,8811,8738,8868,8694,8517,8512,9685,9204,9323,9042,9128,8695,8860,8778,9317,9036,8760,8636,8726,8593,8750,8399,9255,8928,8828,8595,8985,8622,8681,8268,9032,8633,8710,8234,8580,8530,8226,8039,9660,9351,9073,9130,9193,8966,9041,8707,9274,8809,9021,8551,8747,8675,8564,8270,9301,9000,8902,8700,8893,8427,8593,8475,8928,8635,8979,8374,8588,8313,8353,8026,9172,8849,8920,8816,8967,8519,8507,8348,9167,8618,8626,8446,8630,8271,8201,8187,8926,8647,8628,8313,8845,8499,8452,8120,8679,8317,8375,8268,8471,8170,8208,7830],"head_hex":["28","b5","2f","fd","80","58","7f","a5","62","00","24","e4","05","1e","86","04","78","0b","42","30","6d","93","74","c0","c0","40","19","c5","04","8b","9e","32"]},{"size":2301269,"entropy":7.997887837721389,"distinct":256,"delta":64,"sha256":"8be20cb590d400e7a26bff4c7126d06cdb67c15356bdb20d7e5d9c283f728782","histogram":[10950,10092,10058,9776,9991,9628,9605,9530,9877,9528,9420,9380,9711,9333,9500,9098,9874,9493,9783,9156,9631,9202,9404,9094,9633,9393,9349,9031,9388,9047,8976,8753,10314,9776,9831,9277,9986,9312,9319,8881,9922,9277,9464,8911,9244,9000,9185,8659,9697,9358,9318,8869,9349,8902,8932,8625,9356,8920,9089,8610,8942,8720,8764,8462,10199,9858,9714,9291,9877,9238,9239,9023,9949,9356,9119,8918,9333,8844,8885,8416,9824,9479,9361,8845,9227,8666,8758,8611,9264,8926,8781,8661,8800,8523,8575,8339,9647,9250,9264,9077,9376,9201,8711,8575,9171,9220,8864,8721,9014,8902,8519,8268,9330,9092,8943,8608,9093,8804,8753,8225,8904,8528,8519,8267,8658,8360,8416,8077,9760,9703,9639,9262,9511,9471,9243,8983,9585,9431,9321,9064,9224,9009,8913,8636,9925,9388,9256,8869,9362,8915,8937,8628,9256,9034,8811,8738,8868,8694,8517,8512,9685,9204,9323,9042,9128,8695,8860,8778,9317,9037,8760,8636,8726,8593,8750,8399,9255,8928,8828,8595,8985,8623,8681,8268,9032,8633,8710,8234,8580,8530,8226,8039,9660,9351,9073,9130,9193,8966,9041,8707,9274,8809,9021,8551,8747,8675,8564,8270,9301,9000,8902,8700,8893,8427,8593,8475,8928,8635,8979,8374,8588,8313,8353,8026,9172,8849,8920,8816,8967,8519,8507,8348,9168,8618,8626,8446,8630,8271,8201,8187,8926,8647,8628,8313,8845,8499,8452,8120,8679,8317,8375,8268,8471,8171,8208,7830]},{"size":2301333,"entropy":7.9978824627959755,"distinct":256,"delta":64,"sha256":"f9eaed12635e56b74b6a71cd8fac0fc4a38a799581a8690c8b13d9df90fbb7a4"},{"size":2301397,"entropy":7.9978769823276945,"distinct":256,"delta":64,"sha256":"5a0a5ed902e47140ecb02129d9004c76ae5ed6ea48f03a239354e5644f28e297"},{"size":2301461,"entropy":7.9978714818735215,"distinct":256,"delta":64,"sha256":"9a411a21ec2c228233b07050531c9f815204081ee25f986b71ca33287d1d42f0"},{"size":2301525,"entropy":7.997865791343161,"distinct":256,"delta":64,"sha256":"4031c467926eb9bf3b7fa521fe8a6658c987b27fd4f4a394449527d4d4f6c6ab"},{"size":2301589,"entropy":7.997860072924514,"distinct":256,"delta":64,"sha256":"ab60a5fb913ed434c0fcecd988e08579691d873457893cc9e43ce6d24b261980"},{"size":2301653,"entropy":7.997854234721951,"distinct":256,"delta":64,"sha256":"47b30d219e0385b65380f28ebc3533f9ba78ec3858a5d1d4170106b4819a1794"}]}},"json":{"label":"IANA port registry as JSON","description":"IANA's service-name and port-number registry, four columns converted to indented JSON.","url":"https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.csv","source_sha256":"6fca53ea9b221bc295c2125b17057214f7d2cc279d4befd0f9feaa2061ca2bd6","size":1758044,"sha256":"fb99019e5decbc9f097ae82c4f9191da70e493c2f865670c475e77bbb6443955","results":{"zip":[{"size":1758044,"entropy":4.408300868756744,"distinct":91,"histogram":[0,0,0,0,0,0,0,0,0,0,87326,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,374007,11,233264,0,0,0,48,41,316,316,11,37,58324,9883,494,333,6109,8594,7911,7161,6214,5516,5181,4810,4744,4769,58239,4,0,1,1,4,1,4050,1314,3932,2781,2217,1003,909,768,2976,230,323,2072,3684,2476,1567,5532,332,3159,7164,3123,1635,1006,834,489,114,108,28,779,28,0,482,0,36797,3913,51619,30894,80967,3823,6989,3728,64585,548,2419,12382,10523,50231,66670,67495,676,98584,65701,88066,12348,22148,2981,1986,3662,410,14554,0,14554,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":195038,"entropy":7.9958670096979105,"distinct":256,"delta":-1563006,"sha256":"fb4e0c5366b93c2acb5eb0135356866b5577cd3aea83e014784f9a144b9749ab","histogram":[703,743,621,781,584,775,741,853,637,677,720,785,676,824,744,805,628,702,682,746,721,778,761,790,582,687,825,789,714,790,831,825,668,613,766,773,726,737,735,809,681,723,792,797,835,713,804,819,707,712,780,700,846,743,728,815,725,695,753,740,833,781,736,787,688,690,702,661,758,769,741,743,676,681,673,754,768,766,771,808,658,755,703,715,773,882,774,820,910,767,705,801,793,775,820,706,779,784,725,789,821,805,672,720,771,778,741,727,816,739,817,809,839,751,791,707,754,772,724,804,762,824,721,760,795,787,778,737,669,722,655,829,655,759,699,772,769,826,715,789,691,861,736,762,725,803,790,822,634,764,761,703,735,754,735,813,705,751,781,745,707,737,730,793,641,713,774,725,753,783,843,776,827,787,728,735,919,809,847,768,652,776,839,735,816,843,806,763,754,867,734,775,767,851,770,811,765,704,737,754,898,826,758,886,781,771,715,818,775,800,645,771,777,702,786,734,844,864,782,809,833,722,814,752,775,795,790,715,817,744,810,771,785,724,782,815,849,773,768,740,789,767,824,806,716,783,905,787,734,843,770,818,762,827,747,803],"head_hex":["50","4b","03","04","14","00","00","00","08","00","00","00","21","00","94","5e","e1","5b","6c","f9","02","00","5c","d3","1a","00","08","00","00","00","64","61"]},{"size":194960,"entropy":7.997560821984025,"distinct":256,"delta":-78,"sha256":"6c6052de045dc8b41da98b7dbaf59aece1ccc226a4f5fa6591c6929d7de35691","histogram":[793,770,688,773,667,740,737,821,670,664,764,744,698,768,754,774,644,753,673,742,764,797,740,788,619,704,727,791,717,780,846,790,688,632,720,797,744,736,747,777,681,710,773,812,792,721,789,773,679,713,743,774,793,758,763,749,747,718,773,741,781,778,754,841,711,747,688,705,713,745,713,753,705,729,715,767,711,793,742,817,661,722,773,743,760,854,760,809,833,776,734,758,739,785,823,736,711,727,751,769,774,795,741,765,785,780,751,767,815,774,806,776,781,704,774,734,782,766,758,793,790,764,743,767,814,777,790,791,706,745,672,770,676,758,693,790,757,808,768,779,734,820,749,785,740,778,781,836,677,744,738,712,748,738,760,834,712,753,764,766,757,768,723,784,725,736,725,758,730,788,817,789,772,768,712,770,848,785,799,804,690,794,803,735,766,800,812,803,730,816,727,761,761,740,796,768,757,739,704,768,870,764,705,837,721,786,691,819,787,813,713,754,766,720,773,741,895,793,754,805,861,749,819,806,742,768,805,758,806,753,763,777,819,785,787,797,794,775,755,743,794,745,793,731,704,813,883,807,793,846,768,834,824,828,757,820]},{"size":195099,"entropy":7.9976188451357935,"distinct":256,"delta":139,"sha256":"754b17b71aaffb4aa16b22649d8250922f6047c4c6a96d207dfc98e46676b383"},{"size":195273,"entropy":7.997608852735079,"distinct":256,"delta":174,"sha256":"3a81a1ff133e0f9ce5b5872fdecfdfdad755db0dc1916f800a1e89211e3b7b1b"},{"size":195397,"entropy":7.997590400377112,"distinct":256,"delta":124,"sha256":"2063c9ce1e8ec324acc27565b262cf6b87d8a469ea17b3b327e62d5ebb84f93c"},{"size":195571,"entropy":7.997554389683204,"distinct":256,"delta":174,"sha256":"7d8088b79d319005f5b5e4606156a98c14d94daad4613bb29ef9f49a8250075e"},{"size":195714,"entropy":7.997542088122417,"distinct":256,"delta":143,"sha256":"0c2b7f55cb0a98ec01e4b8fa75182eed4291363a35ce110e2a9a8657323a08d6"},{"size":195868,"entropy":7.997632344692666,"distinct":256,"delta":154,"sha256":"55585de8391fed1c2e946679e5f4cffcf552644b62d4e8a63843116de596d720"}],"gzip":[{"size":1758044,"entropy":4.408300868756744,"distinct":91,"histogram":[0,0,0,0,0,0,0,0,0,0,87326,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,374007,11,233264,0,0,0,48,41,316,316,11,37,58324,9883,494,333,6109,8594,7911,7161,6214,5516,5181,4810,4744,4769,58239,4,0,1,1,4,1,4050,1314,3932,2781,2217,1003,909,768,2976,230,323,2072,3684,2476,1567,5532,332,3159,7164,3123,1635,1006,834,489,114,108,28,779,28,0,482,0,36797,3913,51619,30894,80967,3823,6989,3728,64585,548,2419,12382,10523,50231,66670,67495,676,98584,65701,88066,12348,22148,2981,1986,3662,410,14554,0,14554,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":195658,"entropy":7.996448583951268,"distinct":256,"delta":-1562386,"sha256":"be387916e9f85f1c76ae7c28e8fe771321654b0323eeb24d30815573d8bea9a4","histogram":[712,705,694,741,627,696,747,815,654,587,732,774,687,803,734,820,664,719,750,759,723,788,845,810,721,719,811,775,765,751,813,851,683,682,836,741,741,733,771,772,687,672,814,746,888,769,792,771,688,662,735,722,926,729,809,759,747,682,821,723,805,777,733,775,689,717,703,770,801,856,784,731,678,687,735,734,710,822,770,735,683,776,708,792,771,803,830,736,851,801,761,801,787,782,707,762,793,773,768,781,857,801,727,739,824,703,736,726,838,763,793,767,722,744,752,760,769,821,778,756,770,879,744,789,715,768,741,772,709,699,750,716,616,760,774,775,764,832,738,856,707,828,744,810,681,886,713,862,699,775,837,747,739,754,822,789,744,739,810,753,712,836,791,824,657,743,771,755,762,775,826,802,888,765,762,758,978,863,781,780,723,784,811,681,802,810,828,826,738,768,772,748,749,735,757,801,749,786,746,785,791,832,775,842,765,832,781,724,730,830,717,775,750,810,827,787,832,792,732,784,740,803,796,750,735,744,811,689,774,673,759,795,765,685,790,776,836,724,806,740,682,725,780,806,716,889,825,777,712,748,735,823,736,775,733,716],"head_hex":["1f","8b","08","00","00","00","00","00","00","03","d4","9d","5d","77","e3","36","92","86","ef","f7","57","e0","e4","62","27","99","0c","d3","96","dc","dd","89"]},{"size":195503,"entropy":7.997618791957916,"distinct":256,"delta":-155,"sha256":"b9739caaf720167215adb0f4216ae1c789d67e2ababaec700b5962f99a1c6d79","histogram":[720,707,722,740,662,708,798,772,641,670,753,725,696,831,729,799,657,734,737,771,726,800,819,796,719,756,830,760,769,751,802,775,673,691,790,726,724,728,794,767,692,718,782,760,823,736,773,794,732,695,714,739,863,801,854,718,768,682,822,745,837,758,761,768,675,710,723,773,819,856,781,778,648,739,746,722,736,859,765,765,729,716,704,818,779,803,831,760,807,784,745,816,743,809,766,774,777,761,754,803,763,789,736,757,805,721,712,742,785,778,768,762,763,740,754,716,786,821,769,737,780,823,721,798,726,801,763,734,745,775,751,718,688,739,823,740,804,797,757,829,734,773,791,810,666,873,688,843,734,778,797,760,716,697,848,816,734,782,761,770,709,813,729,800,695,746,792,812,727,766,801,803,849,736,789,763,908,858,770,769,733,785,766,710,756,764,826,768,725,708,766,751,743,735,738,752,738,763,744,772,759,773,805,813,684,835,749,750,753,802,751,778,785,840,798,812,789,768,786,787,740,793,781,747,755,810,810,717,751,733,769,789,770,771,822,776,761,768,771,763,719,778,785,801,719,860,794,754,781,778,709,810,731,786,727,715]},{"size":195551,"entropy":7.997630634325107,"distinct":256,"delta":48,"sha256":"19dd5e5aa703d9e2bd4568ff9e9204b1396bcb27920b26a18fa03e6f47ff13c7"},{"size":195599,"entropy":7.997637525724015,"distinct":256,"delta":48,"sha256":"d31e631f940de370bda7c6216272a221074937a231091af7b0e35a6784815d8f"},{"size":195647,"entropy":7.997644089613405,"distinct":256,"delta":48,"sha256":"d31263e28f6c60bd137ff6a5a7b2b6268d7ffee49c29d3278afcff798f332904"},{"size":195695,"entropy":7.997650186046121,"distinct":256,"delta":48,"sha256":"ec7f06e990d94c878644a477db9855cb6c503cb6ca9d618a6cb4d0665d0e0e85"},{"size":195739,"entropy":7.997758233896085,"distinct":256,"delta":44,"sha256":"3a01d3f9c79708323093c372beb2685298955c92a6b90b8d8dbb0fee2b2a6809"},{"size":195787,"entropy":7.997760885870436,"distinct":256,"delta":48,"sha256":"f52f27d17345ee9e19f08d5ec6df94b81804b5230ee0ac6059d01c8d27ac70aa"}],"xz":[{"size":1758044,"entropy":4.408300868756744,"distinct":91,"histogram":[0,0,0,0,0,0,0,0,0,0,87326,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,374007,11,233264,0,0,0,48,41,316,316,11,37,58324,9883,494,333,6109,8594,7911,7161,6214,5516,5181,4810,4744,4769,58239,4,0,1,1,4,1,4050,1314,3932,2781,2217,1003,909,768,2976,230,323,2072,3684,2476,1567,5532,332,3159,7164,3123,1635,1006,834,489,114,108,28,779,28,0,482,0,36797,3913,51619,30894,80967,3823,6989,3728,64585,548,2419,12382,10523,50231,66670,67495,676,98584,65701,88066,12348,22148,2981,1986,3662,410,14554,0,14554,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":144928,"entropy":7.998836644003005,"distinct":256,"delta":-1613116,"sha256":"6450b9747e52580ce37127db0e75b7200cfafbe72c2e1b36c337802292950284","histogram":[576,603,590,572,581,624,526,551,564,571,571,617,550,573,559,564,568,546,533,561,583,592,567,556,563,579,588,567,547,502,582,555,547,560,558,583,566,563,580,552,563,604,537,595,549,543,555,582,552,590,575,551,528,574,561,544,572,556,582,606,574,565,534,541,551,567,548,594,582,578,600,545,543,566,590,593,584,539,594,569,587,569,573,569,578,584,562,612,589,572,608,573,547,557,582,548,579,555,607,555,601,543,577,530,608,549,581,562,547,584,566,565,541,555,558,551,553,613,551,563,567,531,557,574,594,603,567,562,596,608,528,570,567,513,550,527,598,550,522,548,557,540,539,579,553,584,531,557,576,525,577,519,556,522,536,599,568,558,551,559,559,569,575,567,587,596,542,551,554,576,570,527,579,541,579,520,562,579,574,541,580,561,550,542,563,573,519,542,545,567,595,557,600,587,572,562,569,539,621,594,565,562,546,583,604,544,597,583,560,564,599,568,561,569,574,533,530,585,617,577,562,552,550,557,560,564,555,602,559,564,527,595,567,556,586,592,565,565,547,589,569,561,567,629,574,585,542,564,577,528,586,607,559,600,527,544],"head_hex":["fd","37","7a","58","5a","00","00","04","e6","d6","b4","46","02","00","21","01","16","00","00","00","74","2f","e5","a3","ec","78","82","ef","ff","5d","00","2d"]},{"size":144996,"entropy":7.998827043671814,"distinct":256,"delta":68,"sha256":"608e546890fea370ef89f48ee821c3737660d69e509c2f445f8c3fd696f76025","histogram":[590,607,594,572,583,624,526,551,566,571,571,617,550,573,560,564,568,546,533,561,583,592,568,556,563,579,588,567,547,502,582,555,547,561,558,583,566,563,580,552,563,604,537,595,549,543,555,583,552,590,575,551,528,574,561,545,572,556,582,606,574,565,534,541,551,567,548,594,582,578,601,545,543,566,590,593,584,539,594,569,587,569,573,569,578,584,562,612,590,573,610,574,548,557,582,548,579,555,607,555,601,543,577,531,608,549,581,563,547,585,566,565,541,555,558,551,554,613,551,563,567,531,558,574,594,603,567,562,596,608,528,571,567,513,550,527,598,550,522,548,557,540,539,579,553,584,531,557,576,525,577,519,556,522,536,599,568,558,551,559,560,569,575,568,587,596,542,551,554,576,570,527,579,541,580,520,562,580,575,542,581,561,550,542,563,573,519,542,546,567,596,557,600,587,572,562,571,539,621,594,566,562,546,583,604,545,597,583,560,564,599,568,561,569,575,533,530,585,617,577,562,552,550,557,560,564,555,602,559,565,528,595,567,556,586,592,569,565,548,589,569,561,567,629,574,585,542,564,577,528,586,608,559,601,528,544]},{"size":145064,"entropy":7.998816625983042,"distinct":256,"delta":68,"sha256":"865eda8c6c39e5fccbffb22dba820c846626425365ed1c261107fd387303bbc0"},{"size":145132,"entropy":7.998796742315992,"distinct":256,"delta":68,"sha256":"b5dc4d37017490a0f9be9722a85f6ce652573e6a1fa4efaf50ac25d26a5b393f"},{"size":145200,"entropy":7.998775815787156,"distinct":256,"delta":68,"sha256":"18bbcb6dc7bb51300e638ef08f4055fd48dd4fd7baea129a10a8ee540da50dd2"},{"size":145268,"entropy":7.998748906391627,"distinct":256,"delta":68,"sha256":"10329d10bd7a9a1b668d0f6a4a6d1e68cf63b616341d6cfa4f67cc94f5a7ed7f"},{"size":145336,"entropy":7.998715328465038,"distinct":256,"delta":68,"sha256":"43a94de345e444604b4a9512100ec6d2cb60621e4962ca8bcaf92d5e2ecadf48"},{"size":145404,"entropy":7.998681917215747,"distinct":256,"delta":68,"sha256":"cba22548fcccc52e17d593c46384fa45322188cece0fc16c69a62d25e1e048ef"}],"zstd":[{"size":1758044,"entropy":4.408300868756744,"distinct":91,"histogram":[0,0,0,0,0,0,0,0,0,0,87326,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,374007,11,233264,0,0,0,48,41,316,316,11,37,58324,9883,494,333,6109,8594,7911,7161,6214,5516,5181,4810,4744,4769,58239,4,0,1,1,4,1,4050,1314,3932,2781,2217,1003,909,768,2976,230,323,2072,3684,2476,1567,5532,332,3159,7164,3123,1635,1006,834,489,114,108,28,779,28,0,482,0,36797,3913,51619,30894,80967,3823,6989,3728,64585,548,2419,12382,10523,50231,66670,67495,676,98584,65701,88066,12348,22148,2981,1986,3662,410,14554,0,14554,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},{"size":197688,"entropy":7.997763487839837,"distinct":256,"delta":-1560356,"sha256":"cdee9b4d359baeaf9dd5d2e5619e49ea5531824c0b662d7986888dfb4284686b","histogram":[948,885,939,826,911,830,858,803,896,766,801,759,753,788,835,748,859,810,836,763,836,733,855,755,824,806,807,773,835,762,815,769,855,783,806,790,840,721,737,810,807,719,732,718,825,726,723,798,805,828,748,769,827,738,715,788,858,768,743,705,775,848,709,707,852,813,768,757,800,801,769,749,760,753,779,723,773,786,745,739,793,745,756,799,732,698,760,753,713,747,773,726,733,747,760,802,775,788,750,749,684,728,769,798,804,779,756,783,769,789,793,773,845,806,736,724,792,707,781,752,843,718,777,754,772,761,731,755,855,820,827,784,763,806,778,700,829,742,831,724,750,794,770,770,742,703,735,728,755,750,723,748,770,703,799,760,760,731,795,770,795,744,804,794,754,717,743,808,720,719,721,737,723,790,750,770,743,769,680,766,831,758,739,780,743,755,714,718,816,814,779,752,820,806,751,798,830,774,770,811,768,748,719,771,780,764,743,777,798,834,788,769,783,722,757,698,749,806,733,828,749,737,792,730,842,771,752,790,798,722,744,779,759,724,767,705,784,737,724,794,753,757,779,773,760,820,787,730,799,741,734,751,762,725,774,737],"head_hex":["28","b5","2f","fd","a0","5c","d3","1a","00","4c","b3","01","5a","75","7d","41","33","c0","68","66","aa","1e","30","71","5c","93","e4","45","48","59","74","ab"]},{"size":197703,"entropy":7.997754164689898,"distinct":256,"delta":15,"sha256":"fe8c6dd1685cbe79e4e7d1f7970dbba3542b9c6143ab8ff4cd059153bc2c305a","histogram":[951,885,939,827,912,830,858,803,897,766,801,759,753,788,835,748,860,810,836,763,836,733,855,755,824,806,807,773,835,762,815,769,855,784,806,790,840,721,737,810,808,719,732,718,825,726,723,799,805,828,748,769,827,738,715,788,859,768,743,705,775,848,709,707,852,813,768,757,800,801,769,749,760,753,779,723,773,786,745,739,793,745,756,799,732,698,760,753,713,747,773,726,733,747,760,802,775,788,750,749,684,728,769,798,804,779,756,783,769,789,793,773,845,806,736,724,792,707,781,752,843,718,777,754,772,761,731,755,855,820,827,784,763,806,778,700,829,742,831,724,750,794,770,770,742,703,735,728,755,750,723,748,770,703,799,760,760,731,795,770,796,744,804,794,754,717,743,808,720,719,721,737,723,790,750,770,743,769,680,766,831,759,739,780,743,755,714,718,816,814,779,752,820,807,751,798,830,774,770,811,768,748,719,771,780,764,743,777,798,834,788,769,783,722,757,698,749,806,733,828,749,737,792,730,842,771,752,790,798,722,744,779,759,724,767,705,784,737,724,794,753,757,779,773,760,820,787,730,799,741,734,751,762,726,774,737]},{"size":197718,"entropy":7.997745833569773,"distinct":256,"delta":15,"sha256":"e469281c385397f8e3024957463418973427d06e972e730bcf73a399d99e086c"},{"size":197733,"entropy":7.997737238019766,"distinct":256,"delta":15,"sha256":"8431cc16f8d0b297225fd7dd9db3e0aa7f5cf77a3ed6d2f27d6984f69b4150bd"},{"size":197748,"entropy":7.997729462249327,"distinct":256,"delta":15,"sha256":"21cf063e82e1605eac42735a573adc3b94cba5893424523a9a820cb50bdea6e5"},{"size":197763,"entropy":7.997720674768548,"distinct":256,"delta":15,"sha256":"79d0872d0092231f6491297d02cc52ad8e0fd3fe6309f24e926f30c68cee130e"},{"size":197778,"entropy":7.997710801081238,"distinct":256,"delta":15,"sha256":"9c63234369ee41407eb499291debf26716baa9be2eb7f6f4f526e5edd21451ea"},{"size":197793,"entropy":7.997702247695637,"distinct":256,"delta":15,"sha256":"71c3761a5801bd97964786868ea078151b0e9b3c65518185795ef89acb94205c"}]}},"random":{"label":"Random bytes","description":"Bytes read from Linux /dev/urandom. A new run draws different random bytes.","size":3000000,"sha256":"e1d8d4caba952277a8ce292a98797a7a3455b1f9241e28f6c47111737f834558","results":{"zip":[{"size":3000000,"entropy":7.999930790016264,"distinct":256,"histogram":[11734,11775,11785,11770,11696,11940,11639,11703,11781,11733,11429,11716,11605,11628,11675,11838,11627,11775,11661,11691,11635,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11720,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11769,11879,11703,11853,11817,11929,11611,11641,11734,11827,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11648,11528,11673,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11655,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11669,11657,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11848,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11975,11801,11716,11726,11839,11672,11896,11881,11753,11901,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11762,11655,11850,11560,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11611,11773,11478]},{"size":3001034,"entropy":7.999927596921599,"distinct":256,"delta":1034,"sha256":"5004b86a011795d7c5ab90d6d1ef1949ed825e4a5b9f28d21006d245e2390d48","histogram":[11972,11794,11788,11794,11697,11969,11643,11730,11789,11755,11434,11732,11610,11644,11675,11844,11630,11779,11661,11691,11638,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11722,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11774,11881,11703,11853,11817,11929,11611,11641,11734,11828,11874,11619,11768,11720,11784,11851,11547,11759,11886,11923,11527,11614,11742,11823,11600,11648,11528,11675,11769,11886,11793,12033,11805,11583,11815,11803,11567,11665,11608,12052,11852,11943,11495,11657,11749,11870,11641,11693,11552,11669,11693,11849,11549,11663,11711,11644,11793,11697,11697,11556,11697,11585,11717,11672,11909,11698,11805,11735,11728,11678,11598,11547,11702,11611,11875,11761,11711,11844,11669,11630,11782,11676,11669,11658,11949,11991,11569,11834,11854,11725,11751,11686,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11850,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11975,11977,11725,11726,11839,11672,11896,11881,11755,11903,11713,11689,11584,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11764,11655,11850,11560,11753,11633,11574,11774,11946,11918,11751,11728,11692,11696,11867,11691,11653,11481,11760,11598,11613,11787,11485],"head_hex":["50","4b","03","04","14","00","00","00","08","00","00","00","21","00","c7","e9","af","48","58","ca","2d","00","c0","c6","2d","00","08","00","00","00","64","61"]},{"size":3002068,"entropy":7.999919541075508,"distinct":256,"delta":1034,"sha256":"915a5aa39783ff49829a6e1be0f4e7f3d460f81df018edef0d27655c3d61a92d","histogram":[12208,11810,11791,11815,11698,11997,11646,11760,11796,11776,11442,11749,11614,11665,11675,11849,11632,11785,11662,11691,11641,11690,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11724,11721,11689,11714,11826,11948,11758,11730,11493,11493,11918,11681,11779,11883,11703,11853,11817,11929,11611,11641,11734,11829,11874,11619,11768,11720,11784,11851,11547,11759,11891,12101,11527,11614,11742,11823,11600,11648,11528,11675,11769,11886,11796,12033,11805,11583,11815,11806,11567,11665,11608,12052,11852,11943,11495,11657,11749,11870,11641,11693,11552,11669,11693,11849,11553,11669,11711,11646,11793,11697,11697,11556,11699,11585,11717,11672,11909,11700,11805,11735,11728,11678,11598,11549,11702,11611,11875,11761,11711,11844,11669,11630,11782,11676,11669,11659,11949,11991,11569,11834,11854,11725,11751,11687,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11593,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11850,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11975,12155,11730,11726,11839,11672,11896,11881,11755,11903,11713,11689,11588,11632,11842,11710,11886,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11507,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11764,11655,11852,11560,11754,11639,11576,11779,11946,11939,11755,11745,11700,11717,11870,11721,11655,11508,11760,11617,11615,11798,11490]},{"size":3003094,"entropy":7.999908553022601,"distinct":256,"delta":1026,"sha256":"f39009a228406055bd1afdb9d4bacb9e144ceb8f8dbe44cc7706ff5e96bdd2ad"},{"size":3004113,"entropy":7.999892357140114,"distinct":256,"delta":1019,"sha256":"72ff52eaae8c8554f443ae44a58a40214070bca0df77e77d27676ef36cf66c9e"},{"size":3005130,"entropy":7.999873245232277,"distinct":256,"delta":1017,"sha256":"5d4c2168ef37596d8ab01b555326b2d5e8609d98fafbfab9b83ca161597a7b88"},{"size":3006164,"entropy":7.999848262623846,"distinct":256,"delta":1034,"sha256":"0c1d1ed196d59852ecfe58224b460d27ce6612003c395dd20adfebe60a27b3b0"},{"size":3007166,"entropy":7.9998259235529785,"distinct":256,"delta":1002,"sha256":"6666424fcb220eed4225cbd7ab626839556418953cf8c11eeb377ee4cf7c0e95"},{"size":3008200,"entropy":7.999793744057578,"distinct":256,"delta":1034,"sha256":"1a50832a9a0eabbec3a0d2ae71f3f19e4eed1ae8fe994e3fe61644b57bbbe999"}],"gzip":[{"size":3000000,"entropy":7.999930790016264,"distinct":256,"histogram":[11734,11775,11785,11770,11696,11940,11639,11703,11781,11733,11429,11716,11605,11628,11675,11838,11627,11775,11661,11691,11635,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11720,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11769,11879,11703,11853,11817,11929,11611,11641,11734,11827,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11648,11528,11673,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11655,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11669,11657,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11848,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11975,11801,11716,11726,11839,11672,11896,11881,11753,11901,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11762,11655,11850,11560,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11611,11773,11478]},{"size":3000478,"entropy":7.999930717616721,"distinct":256,"delta":478,"sha256":"f2e481fc932eaa1d13937d6ea8c327578cc7ba3f580b7eca211e0fbb1b7697e0","histogram":[11833,11777,11785,11772,11696,11942,11641,11708,11783,11743,11429,11721,11606,11636,11676,11841,11631,11782,11662,11700,11639,11693,11784,11625,11852,11591,11602,11460,11644,11656,11759,11784,11546,11720,11721,11688,11714,11827,11948,11758,11730,11493,11493,11918,11681,11770,11879,11703,11853,11817,11929,11611,11641,11734,11827,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11528,11614,11742,11823,11600,11648,11528,11674,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11655,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11760,11748,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11602,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11849,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11976,11801,11717,11726,11839,11672,11896,11881,11754,11902,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11782,11839,11506,11723,11856,11639,11806,11773,11631,11717,11874,11624,11815,11815,11734,11768,11660,11854,11569,11754,11636,11575,11771,11947,11910,11747,11717,11687,11684,11864,11669,11652,11455,11760,11577,11611,11774,11479],"head_hex":["1f","8b","08","00","00","00","00","00","00","03","00","0b","80","f4","7f","42","09","c7","d1","e7","02","30","1f","d7","83","ea","f0","e7","f1","eb","ba","c2"]},{"size":3000956,"entropy":7.999929576715017,"distinct":256,"delta":478,"sha256":"c7947fc68928fd818400692efb89657ab356d24958ae13f27fc435223387d842","histogram":[11932,11780,11785,11774,11696,11945,11643,11713,11785,11751,11429,11726,11607,11644,11678,11846,11634,11788,11663,11710,11643,11697,11789,11631,11853,11594,11603,11463,11645,11657,11759,11785,11546,11720,11721,11688,11714,11827,11948,11758,11730,11493,11493,11918,11681,11772,11879,11703,11853,11817,11929,11611,11641,11734,11827,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11528,11615,11743,11823,11600,11648,11528,11674,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11655,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11851,11839,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11603,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11720,11675,11590,11839,11725,11849,11544,11712,11683,11795,11665,11716,11676,11623,11753,11673,11676,11849,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11752,11785,11976,11801,11717,11726,11839,11672,11896,11881,11754,11902,11714,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11782,11839,11506,11723,11856,11639,11806,11773,11632,11718,11877,11625,11818,11816,11740,11773,11664,11858,11579,11755,11642,11578,11775,11949,11918,11748,11722,11687,11692,11865,11674,11654,11458,11760,11578,11611,11776,11480]},{"size":3001434,"entropy":7.999927382940877,"distinct":256,"delta":478,"sha256":"9eb20ba7180594000286aaa247270f0cee607db65ee15bda77d875d9d849925c"},{"size":3001912,"entropy":7.9999241305126025,"distinct":256,"delta":478,"sha256":"de76cab3e2135d04d735bea73d89481c5c4a601715dc1af7fcaa4568bc0b418d"},{"size":3002390,"entropy":7.9999198546508525,"distinct":256,"delta":478,"sha256":"bd0c79f5b77b59ab61337d8479eb3bd799bc171636605adeab563a394e433f6b"},{"size":3002868,"entropy":7.999914489786718,"distinct":256,"delta":478,"sha256":"cd2ce6f47847c1978809ea64fb000064c62444a60b8f9257d25909988a1c4520"},{"size":3003339,"entropy":7.999910002734319,"distinct":256,"delta":471,"sha256":"87049208c25defd8276010e245bc24359f6f20fc8a3182a99b92bf013f117896"},{"size":3003817,"entropy":7.999903048483487,"distinct":256,"delta":478,"sha256":"9022bd332ec439ff267e4581defe1506a85d035fbe6d8aeb4075e3cf804f18d2"}],"xz":[{"size":3000000,"entropy":7.999930790016264,"distinct":256,"histogram":[11734,11775,11785,11770,11696,11940,11639,11703,11781,11733,11429,11716,11605,11628,11675,11838,11627,11775,11661,11691,11635,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11720,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11769,11879,11703,11853,11817,11929,11611,11641,11734,11827,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11648,11528,11673,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11655,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11669,11657,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11848,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11975,11801,11716,11726,11839,11672,11896,11881,11753,11901,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11762,11655,11850,11560,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11611,11773,11478]},{"size":3000212,"entropy":7.999930836930137,"distinct":256,"delta":212,"sha256":"cf77fe6b4a0eaa1a45033572d82868735d33d20f53bc7977b4b6ea092bee0a22","histogram":[11749,11780,11835,11771,11698,11940,11640,11703,11781,11733,11429,11716,11605,11628,11675,11838,11627,11775,11662,11691,11636,11689,11780,11621,11850,11589,11602,11457,11643,11654,11759,11783,11546,11721,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11769,11879,11704,11854,11817,11929,11611,11641,11734,11827,11875,11619,11768,11720,11785,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11649,11528,11673,11769,11886,11790,12033,11806,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11656,11750,11872,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11794,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11599,11546,11702,11611,11874,11762,11712,11845,11669,11630,11783,11675,11669,11657,11949,11992,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11597,11667,11960,11718,11772,11650,11591,11883,11801,11721,11662,11712,11620,11876,11645,11734,11408,11719,11676,11592,11839,11728,11852,11545,11712,11685,11797,11665,11718,11677,11623,11754,11674,11676,11851,11716,11801,11717,11575,11774,11547,11778,11693,11657,11637,11651,11826,11753,11786,11977,11802,11719,11726,11839,11672,11896,11881,11754,11901,11714,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11805,11775,11702,11551,11781,11839,11506,11724,11856,11639,11806,11773,11629,11716,11871,11625,11814,11813,11729,11762,11655,11851,11610,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11612,11773,11478],"head_hex":["fd","37","7a","58","5a","00","00","04","e6","d6","b4","46","02","00","21","01","16","00","00","00","74","2f","e5","a3","01","ec","af","42","09","c7","d1","e7"]},{"size":3000424,"entropy":7.999930663393883,"distinct":256,"delta":212,"sha256":"8ab02a67a2e3e8a982a92b6e8cc3c7b3e5bdde0d928d212553b386b3c774e064","histogram":[11764,11785,11885,11772,11700,11940,11640,11703,11781,11733,11429,11716,11605,11628,11675,11838,11627,11775,11662,11691,11637,11689,11781,11622,11850,11589,11602,11457,11643,11654,11759,11783,11546,11722,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11770,11879,11705,11857,11817,11929,11611,11641,11734,11827,11876,11619,11768,11720,11786,11851,11547,11759,11879,11747,11528,11614,11742,11823,11600,11650,11528,11673,11769,11886,11790,12033,11806,11583,11815,11800,11568,11665,11608,12052,11852,11943,11496,11658,11751,11874,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11794,11697,11697,11556,11695,11586,11717,11672,11909,11696,11805,11735,11728,11678,11599,11547,11702,11611,11874,11762,11713,11846,11669,11630,11783,11675,11670,11657,11949,11992,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11597,11667,11961,11719,11772,11650,11591,11884,11801,11722,11662,11712,11620,11878,11645,11734,11409,11719,11676,11594,11841,11729,11854,11546,11713,11685,11798,11665,11719,11679,11625,11757,11676,11679,11852,11719,11803,11717,11577,11775,11547,11778,11696,11658,11638,11653,11828,11755,11788,11977,11803,11720,11726,11841,11672,11898,11881,11754,11901,11715,11690,11581,11632,11842,11710,11883,11531,11714,11691,11848,11624,11846,11735,11806,11775,11702,11551,11781,11839,11506,11724,11856,11639,11806,11773,11629,11716,11871,11626,11815,11813,11729,11762,11655,11851,11659,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11613,11773,11478]},{"size":3000636,"entropy":7.999930314539185,"distinct":256,"delta":212,"sha256":"7e28f76061012b8fc6f9257146258f697af96c9cfa1c9cc3339b9c149735288a"},{"size":3000848,"entropy":7.9999296778954045,"distinct":256,"delta":212,"sha256":"d2642ba3e85f7039950bb1522a480722c6bbfc8dc807fff158c254452d3dc47a"},{"size":3001060,"entropy":7.999928915375054,"distinct":256,"delta":212,"sha256":"fab2ab9cd4a485bed109a3083acd56272b8323851bc307a9e1adff7848305a52"},{"size":3001272,"entropy":7.999927919074712,"distinct":256,"delta":212,"sha256":"493cfc55e7e8b5193fe05e478b29f6d86f0f6df21cec74795a4db46069fd39d3"},{"size":3001484,"entropy":7.999926682316862,"distinct":256,"delta":212,"sha256":"74c1ad3b246c4d0a0966c1a294b1447e23c4347261510fe456d9d5f410960d0e"},{"size":3001696,"entropy":7.999925298087661,"distinct":256,"delta":212,"sha256":"c5a718f8848d94deea62d2662fd0fc6efbd8fb7e89731c76b4168af1f0332f26"}],"zstd":[{"size":3000000,"entropy":7.999930790016264,"distinct":256,"histogram":[11734,11775,11785,11770,11696,11940,11639,11703,11781,11733,11429,11716,11605,11628,11675,11838,11627,11775,11661,11691,11635,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11720,11721,11688,11714,11826,11948,11758,11730,11493,11493,11918,11681,11769,11879,11703,11853,11817,11929,11611,11641,11734,11827,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11648,11528,11673,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11655,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11669,11657,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11848,11716,11800,11714,11574,11772,11544,11778,11689,11656,11636,11650,11826,11751,11785,11975,11801,11716,11726,11839,11672,11896,11881,11753,11901,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11762,11655,11850,11560,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11611,11773,11478]},{"size":3000079,"entropy":7.999930804404191,"distinct":256,"delta":79,"sha256":"3b7e7b48da3f3cbc490c7baa04b308377452fcd02b61f633cc4435377a1b0f13","histogram":[11779,11776,11785,11770,11696,11940,11639,11703,11781,11733,11429,11716,11605,11628,11676,11838,11649,11775,11661,11691,11635,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11720,11721,11688,11714,11826,11948,11758,11731,11493,11493,11918,11681,11770,11879,11704,11853,11817,11929,11611,11641,11734,11828,11874,11619,11768,11720,11784,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11648,11528,11673,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11656,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11711,11844,11669,11630,11782,11675,11669,11658,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11848,11716,11800,11714,11574,11772,11545,11778,11689,11656,11636,11650,11826,11751,11785,11975,11801,11717,11726,11839,11672,11896,11881,11754,11901,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11762,11655,11850,11560,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11612,11773,11478],"head_hex":["28","b5","2f","fd","80","58","c0","c6","2d","00","00","00","10","42","09","c7","d1","e7","02","30","1f","d7","83","ea","f0","e7","f1","eb","ba","c2","6d","7c"]},{"size":3000158,"entropy":7.999930716966367,"distinct":256,"delta":79,"sha256":"77fb48098146702c42b897c3075f82aa7495d319456a7dc9238115a09bf1fefb","histogram":[11824,11776,11785,11770,11696,11940,11639,11703,11781,11733,11429,11716,11605,11628,11677,11839,11671,11775,11661,11691,11635,11688,11779,11620,11850,11589,11602,11457,11643,11654,11759,11783,11546,11720,11721,11688,11714,11826,11948,11758,11732,11493,11493,11918,11681,11771,11879,11705,11853,11817,11929,11611,11641,11734,11828,11874,11620,11768,11720,11784,11851,11547,11759,11879,11747,11527,11614,11742,11823,11600,11648,11528,11673,11769,11886,11790,12033,11805,11583,11815,11800,11567,11665,11608,12052,11852,11943,11495,11657,11749,11870,11641,11693,11552,11669,11693,11849,11545,11661,11711,11642,11793,11697,11697,11556,11695,11585,11717,11672,11909,11696,11805,11735,11728,11678,11598,11545,11702,11611,11874,11761,11712,11844,11669,11630,11782,11675,11669,11659,11949,11991,11569,11834,11854,11725,11751,11685,11763,11651,11601,11529,11596,11665,11960,11718,11772,11650,11591,11882,11801,11719,11662,11712,11620,11876,11645,11734,11407,11719,11675,11590,11839,11725,11849,11544,11712,11682,11795,11665,11716,11676,11623,11753,11673,11676,11848,11716,11800,11714,11574,11772,11546,11778,11689,11656,11636,11650,11826,11751,11785,11975,11801,11717,11726,11839,11672,11896,11881,11754,11902,11713,11689,11581,11632,11842,11710,11883,11531,11713,11691,11848,11624,11846,11735,11804,11775,11702,11551,11781,11839,11506,11723,11856,11639,11806,11773,11629,11716,11871,11624,11813,11813,11729,11762,11655,11850,11560,11753,11629,11571,11768,11946,11902,11746,11712,11687,11674,11863,11664,11650,11453,11760,11576,11613,11773,11478]},{"size":3000237,"entropy":7.999930521067688,"distinct":256,"delta":79,"sha256":"66c202dc9ec7f46d5b42415fa78c018b6c2e685a612e85fa1ddb27c0923b8dd8"},{"size":3000316,"entropy":7.999930241063386,"distinct":256,"delta":79,"sha256":"4dd7b45d632b8d6aee2154bc4cbf6deb62d4031b54c7bdf1f7a11ac10d705e9b"},{"size":3000395,"entropy":7.999929847298346,"distinct":256,"delta":79,"sha256":"4456e3d76280ea2b56f236bd25ae26da5dd722a22117bdf9b61a8460bd2e8f1d"},{"size":3000474,"entropy":7.999929363778059,"distinct":256,"delta":79,"sha256":"e719c4da0395c51b3c11e91d6f7af64f6b797ebee491757e5855f937a76ead85"},{"size":3000553,"entropy":7.999928770322768,"distinct":256,"delta":79,"sha256":"044682cd54053229f320ecf1abef54de90b0daa9642a42d181b7abc8c3552e04"},{"size":3000632,"entropy":7.999928090559464,"distinct":256,"delta":79,"sha256":"2ca24a725e32742016c5e1b7a565f47875cc6ff967406ab87cab4e5b2a287a67"}]}}}}</script>
+<script>
+// Toy LZ77 codec. Each group holds up to 8 tokens.
+// The group starts with a flag byte: bit i = 1 means token i is a back-reference.
+// Literal: 1 byte. Back-reference: distance (1 byte), length (1 byte).
+function toyParse(input) {
+  const n = input.length, tokens = [], heads = new Map();
+  let i = 0;
+  function add(p) {
+    if (p + 2 < n) {
+      const k = (input[p] << 16) | (input[p+1] << 8) | input[p+2];
+      if (!heads.has(k)) heads.set(k, []);
+      heads.get(k).push(p);
+    }
+  }
+  while (i < n) {
+    let best = 0, dist = 0;
+    if (i + 2 < n) {
+      const k = (input[i] << 16) | (input[i+1] << 8) | input[i+2];
+      const list = heads.get(k) || [];
+      for (let j = list.length - 1; j >= 0; j--) {
+        const p = list[j];
+        if (i - p > 255) break;
+        let len = 0;
+        while (len < 255 && i + len < n && input[p+len] === input[i+len]) len++;
+        if (len > best) { best = len; dist = i-p; }
+        if (best === 255) break;
+      }
+    }
+    const len = best >= 4 ? best : 1;
+    tokens.push(best >= 4 ? {start:i, len, dist} : {start:i, len:1, dist:0});
+    for (let q=0; q<len; q++) add(i+q);
+    i += len;
+  }
+  return tokens;
+}
+function toyEncode(tokens, input) {
+  const out = [];
+  for (let g=0; g<tokens.length; g+=8) {
+    const flagAt = out.length;
+    out.push(0);
+    for (let j=0; j<8 && g+j<tokens.length; j++) {
+      const t=tokens[g+j];
+      if (t.dist) {
+        out[flagAt] |= 1 << j;
+        out.push(t.dist, t.len);
+      } else out.push(input[t.start]);
+    }
+  }
+  return Uint8Array.from(out);
+}
+function toyDecode(data) {
+  const out=[];
+  let p=0;
+  while(p<data.length) {
+    const flags=data[p++];
+    for(let j=0;j<8 && p<data.length;j++) {
+      if(flags & (1<<j)) {
+        const dist=data[p++], len=data[p++];
+        for(let k=0;k<len;k++) out.push(out[out.length-dist]);
+      } else out.push(data[p++]);
+    }
+  }
+  return Uint8Array.from(out);
+}
+function toyRound(input) {
+  const tokens=toyParse(input);
+  return {tokens, output:toyEncode(tokens,input)};
+}
+
+</script>
+<script>
+
+const D = JSON.parse(document.getElementById('measurement-data').textContent);
+const $ = id => document.getElementById(id);
+const tools = ['zip','gzip','xz','zstd'];
+const names = {zip:'ZIP',gzip:'gzip',xz:'xz',zstd:'Zstandard'};
+const colors = {zip:'var(--c0)',gzip:'var(--c1)',xz:'var(--c2)',zstd:'var(--c3)'};
+const fmt = n => n.toLocaleString('en-US');
+const signed = n => (n>0?'+':n<0?'−':'')+fmt(Math.abs(n));
+const hex = b => b.toString(16).padStart(2,'0');
+const utf8 = s => new TextEncoder().encode(s);
+let dataset='books';
+const enabled=new Set(tools);
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
+
+const B=D.datasets.books.results.zip;
+$('hero').innerHTML=[[ 'Original books',B[0].size,'Five plain-text books'],['After ZIP round 1',B[1].size,(100*B[1].size/B[0].size).toFixed(1)+'% of the original size'],['After ZIP round 2',B[2].size,signed(B[2].size-B[1].size)+' bytes compared with round 1']].map(([l,n,s])=>'<div class="stat"><span class="label">'+l+' (bytes)</span><strong>'+fmt(n)+'</strong><span class="small">'+s+'</span></div>').join('');
+
+// Animation
+const demo='the moon is round. the moon is bright. the moon is here.';
+const a0=utf8(demo), a1=toyRound(a0), a2=toyRound(a1.output);
+function groups(round){
+ const out=[];
+ round.tokens.forEach((t,index)=>{
+   const last=out[out.length-1];
+   // Group literals, limiting the length of each animation step.
+   if(!t.dist && last && !last.dist && last.len+t.len<=8){
+     last.len+=t.len;last.endToken=index+1;
+   }else out.push({...t,endToken:index+1});
+ });
+ return out;
+}
+const g1=groups(a1),g2=groups(a2);
+const frames=[{round:1,step:0}];
+for(let i=1;i<=g1.length;i++)frames.push({round:1,step:i});
+frames.push({round:2,step:0,transition:true});
+for(let i=1;i<=g2.length;i++)frames.push({round:2,step:i});
+frames.push({round:2,step:g2.length,end:true});
+let fi=0,timer=null;
+function showText(bytes){
+ return [...bytes].map(b=>b>=32&&b<=126?String.fromCharCode(b):'·').join('');
+}
+function tokenChip(t,input,round){
+ if(t.dist){const c=el('span','↩'+t.dist+' × '+t.len,'tok ref');c.title='Go back '+t.dist+' bytes and copy '+t.len+' bytes';return c;}
+ const bytes=input.slice(t.start,t.start+t.len);
+ return el('span',round===1?showText(bytes):[...bytes].map(hex).join(' '),'tok'+(round===2?' hex':''));
+}
+function renderAnim(){
+ const f=frames[fi], input=f.round===1?a0:a1.output, r=f.round===1?a1:a2, gs=f.round===1?g1:g2;
+ const current=f.step>0?gs[f.step-1]:null;
+ $('animTitle').textContent=f.round===1?'Round 1: compress the text':'Round 2: compress the output';
+ $('animStep').textContent='Step '+(fi+1)+' of '+frames.length;
+ $('inputLabel').textContent=f.round===1?'Input text · '+a0.length+' bytes':'Round 1 output, shown as hexadecimal bytes · '+a1.output.length+' bytes';
+ const inp=$('animInput');inp.replaceChildren();
+ for(const g of gs){
+   const bytes=input.slice(g.start,g.start+g.len);
+   // Show the source even when the matching source crosses group boundaries.
+   const ranges=[];
+   for(let p=g.start;p<g.start+g.len;p++){
+     let cls='';
+     if(current&&p>=current.start&&p<current.start+current.len)cls='current';
+     else if(current&&current.dist&&p>=current.start-current.dist&&p<current.start-current.dist+current.len)cls='source';
+     else if(current&&p<current.start)cls='done';
+     if(ranges.length&&ranges[ranges.length-1].cls===cls)ranges[ranges.length-1].end=p+1;
+     else ranges.push({start:p,end:p+1,cls});
+   }
+   for(const q of ranges){
+     const bs=input.slice(q.start,q.end);
+     inp.append(el('span',f.round===1?showText(bs):[...bs].map(hex).join(' '),'tok '+(f.round===2?'hex ':'')+q.cls));
+   }
+ }
+ const out=$('animOutput');out.replaceChildren();
+ const count=current?current.endToken:0;
+ for(const g of gs.slice(0,f.step))out.append(tokenChip(g,input,f.round));
+ const partial=toyEncode(r.tokens.slice(0,count),input);
+ $('outputLabel').textContent='Output tokens · '+partial.length+' encoded bytes';
+ if(!out.childNodes.length)out.append(el('span','Nothing written yet.','small'));
+ let status='';
+ if(f.round===1&&f.step===0)status='Press Play or Next step. The compressor reads from left to right.';
+ else if(f.transition)status='Now feed the encoded bytes from round 1 into the same compressor.';
+ else if(f.end)status='The two rounds produced '+a0.length+' → '+a1.output.length+' → '+a2.output.length+' bytes. Decoding twice restores the original sentence.';
+ else if(current.dist){
+   status='Seen before: “'+showText(input.slice(current.start,current.start+current.len))+'”. Save two numbers instead: go back '+current.dist+' bytes, copy '+current.len+' bytes.';
+ }else if(f.round===1)status='No useful earlier match here. Write these characters as they are.';
+ else status='No repeated sequence of four or more bytes found here. Copy these bytes, with a small amount of encoding overhead.';
+ if(f.round===1&&f.step===g1.length){
+   status+=' Round 1 is done: '+a0.length+' → '+a1.output.length+' bytes.';
+ }
+ $('animStatus').textContent=status;
+ $('animProgress').max=frames.length-1;$('animProgress').value=fi;
+ $('back').disabled=fi===0;$('next').disabled=fi===frames.length-1;
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent=fi===frames.length-1?'Play again':'Play';}
+function play(){
+ if(timer){stop();return;}
+ if(fi===frames.length-1){fi=0;renderAnim();}
+ $('play').textContent='Pause';
+ timer=setInterval(()=>{if(fi<frames.length-1){fi++;renderAnim();}if(fi===frames.length-1)stop();},1300);
+}
+$('play').onclick=play;
+$('next').onclick=()=>{stop();if(fi<frames.length-1)fi++;renderAnim();stop();};
+$('back').onclick=()=>{stop();if(fi>0)fi--;renderAnim();stop();};
+$('resetAnim').onclick=()=>{stop();fi=0;renderAnim();stop();};
+
+// Measured chart
+function unit(ds){return ds.size>=1000000?{div:1000000,name:'MB'}:{div:1000,name:'KB'};}
+function niceMax(v){
+ if(v<=0)return 1;
+ const p=10**Math.floor(Math.log10(v)), f=v/p;
+ const m=[1,1.2,1.5,2,2.5,3,4,5,6,8,10].find(x=>x>=f);
+ return m*p;
+}
+function renderSize(){
+ const ds=D.datasets[dataset], box=$('sizeChart'), W=Math.max(280,Math.floor(box.clientWidth)), mobile=W<520;
+ const H=mobile?300:370, L=mobile?39:58,R=8,T=28,BT=48;
+ const u=unit(ds);
+ const maxAll=Math.max(...tools.flatMap(t=>ds.results[t].map(x=>x.size)));
+ const max=niceMax(maxAll/u.div)*u.div;
+ const iw=W-L-R, ih=H-T-BT, count=D.rounds+1, gw=iw/count;
+ const selected=tools.filter(t=>enabled.has(t));
+ let s='<svg role="img" aria-label="Measured file sizes after each compression round" viewBox="0 0 '+W+' '+H+'">';
+ s+='<text x="'+L+'" y="14" font-size="12">Size ('+u.name+')</text>';
+ for(let i=0;i<=4;i++){
+   const y=T+ih-ih*i/4;
+   s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="12">'+Number((max/u.div*i/4).toFixed(2))+'</text>';
+ }
+ for(let r=0;r<count;r++){
+   const x=L+r*gw;
+   const list=r===0?['original']:selected;
+   const avail=Math.max(1,gw-5), bw=avail/Math.max(1,r===0?1:selected.length);
+   list.forEach((t,j)=>{
+     const v=ds.results[r===0?'zip':t][r].size;
+     const bh=v/max*ih;
+     let xx=x+2.5+j*bw, width=Math.max(1,bw-1);
+     if(r===0){xx=x+gw*.2;width=gw*.6;}
+     const label=(r===0?'Original':names[t]+', round '+r)+': '+fmt(v)+' bytes';
+     s+='<rect tabindex="0" data-detail="'+esc(label)+'" x="'+xx+'" y="'+(T+ih-bh)+'" width="'+width+'" height="'+bh+'" rx="1" fill="'+(r===0?'var(--muted)':colors[t])+'"><title>'+esc(label)+'</title></rect>';
+   });
+   s+='<text x="'+(x+gw/2)+'" y="'+(T+ih+18)+'" text-anchor="middle" font-size="'+(mobile?10:12)+'">'+(r===0?(mobile?'Orig.':'Original'):r)+'</text>';
+ }
+ s+='<text x="'+(L+iw/2)+'" y="'+(H-8)+'" text-anchor="middle" font-size="12">Compression round</text></svg>';
+ box.innerHTML=s;
+ box.querySelectorAll('[data-detail]').forEach(b=>{
+   const show=()=>$('chartDetail').textContent=b.dataset.detail;
+   b.addEventListener('mouseenter',show);b.addEventListener('focus',show);b.addEventListener('click',show);
+ });
+ $('sizeLegend').innerHTML='<span><i class="swatch" style="background:var(--muted)"></i>Original</span>'+tools.map(t=>'<span><i class="swatch" style="background:'+colors[t]+'"></i>'+names[t]+'</span>').join('');
+}
+function renderDataset(){
+ const ds=D.datasets[dataset];
+ [...$('datasetTabs').children].forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.key===dataset)));
+ $('histData').value=dataset;
+ $('datasetDesc').textContent=ds.description+' Original size: '+fmt(ds.size)+' bytes.';
+ if(dataset==='random'){
+   $('measurementNote').textContent='This random input starts with an almost even spread of byte values. Every round with every tool made it larger.';
+ }else if(dataset==='json'){
+   const z=ds.results.zip,g=ds.results.gzip;
+   $('measurementNote').textContent='Round 2 saved another '+fmt(-z[2].delta)+' bytes with ZIP and '+fmt(-g[2].delta)+' bytes with gzip. Compare that with the first ZIP round, which saved '+fmt(z[0].size-z[1].size)+' bytes. All later rounds increased the size.';
+ }else{
+   $('measurementNote').textContent='All four tools shrank the books substantially in round 1. Every later round made the file slightly larger. The differences between later rounds are too small to see clearly at this scale, so check the exact table.';
+ }
+ $('chartDetail').textContent='';
+ let t='<caption>Exact file size in bytes</caption><thead><tr><th scope="col">Round</th>'+tools.map(t=>'<th scope="col">'+names[t]+'</th>').join('')+'</tr></thead><tbody>';
+ for(let r=0;r<=D.rounds;r++){
+   t+='<tr><th scope="row">'+(r===0?'Original':r)+'</th>'+tools.map(t=>{const x=ds.results[t][r];return '<td>'+fmt(x.size)+(r>1?' <span class="small">('+signed(x.delta)+')</span>':'')+'</td>';}).join('')+'</tr>';
+ }
+ $('sizeTable').innerHTML=t+'</tbody></table><div class="small" style="padding:8px 12px">Parentheses show the change from the previous round.</div>';
+ renderSize();renderHist();
+}
+for(const [key,ds] of Object.entries(D.datasets)){
+ const b=el('button',ds.label);b.dataset.key=key;b.onclick=()=>{dataset=key;renderDataset();};$('datasetTabs').append(b);
+ $('histData').append(new Option(ds.label,key));
+}
+$('histData').onchange=e=>{dataset=e.target.value;renderDataset();};
+for(const t of tools){
+ const l=el('label',undefined,'check'),c=el('input');c.type='checkbox';c.checked=true;
+ c.onchange=()=>{c.checked?enabled.add(t):enabled.delete(t);renderSize();};
+ l.append(c,document.createTextNode(names[t]));$('toolToggles').append(l);
+ $('histTool').append(new Option(names[t],t));
+}
+$('histTool').onchange=renderHist;$('separateScale').onchange=renderHist;
+
+function byteName(b){
+ if(b===32)return 'space';
+ if(b===10)return 'newline (LF)';
+ if(b===13)return 'carriage return (CR)';
+ if(b>32&&b<127)return '“'+String.fromCharCode(b)+'”';
+ return 'byte '+b;
+}
+function renderHist(){
+ const ds=D.datasets[dataset],t=$('histTool').value,box=$('histograms');
+ const W=Math.max(270,Math.floor(box.clientWidth)), mobile=W<520;
+ const H=mobile?170:190,L=mobile?43:52,R=8,T=10,BT=32,iw=W-L-R,ih=H-T-BT;
+ const common=Math.max(...[0,1,2].flatMap(r=>{const x=ds.results[t][r];return x.histogram.map(v=>v/x.size*100);}));
+ box.innerHTML=[0,1,2].map(r=>{
+   const x=ds.results[t][r];
+   const freq=x.histogram.map(v=>v/x.size*100);
+   const max=niceMax($('separateScale').checked?Math.max(...freq):common);
+   let s='<div class="histogram"><div class="hist-head"><h3 style="margin:0">'+(r===0?'Original':names[t]+', round '+r)+'</h3><span class="entropy">'+x.entropy.toFixed(4)+' bits/byte</span></div><p class="small" style="margin:4px 0 10px">'+fmt(x.size)+' bytes · '+x.distinct+' distinct byte values</p>';
+   s+='<svg role="img" aria-label="Byte frequency histogram, '+(r===0?'original':'round '+r)+'" viewBox="0 0 '+W+' '+H+'">';
+   for(let i=0;i<=2;i++){
+     const y=T+ih-ih*i/2;
+     s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)"/><text x="'+(L-6)+'" y="'+(y+4)+'" text-anchor="end" font-size="11">'+Number((max*i/2).toPrecision(3))+'%</text>';
+   }
+   freq.forEach((v,b)=>{
+     if(!v)return;
+     const bh=v/max*ih;
+     s+='<rect x="'+(L+b*iw/256).toFixed(2)+'" y="'+(T+ih-bh).toFixed(2)+'" width="'+Math.max(.7,iw/256-.25).toFixed(2)+'" height="'+bh.toFixed(2)+'" fill="'+(r===0?colors.zip:r===1?colors.xz:colors.gzip)+'"><title>'+esc(byteName(b)+' (value '+b+'): '+fmt(x.histogram[b])+' bytes, '+v.toFixed(3)+'%')+'</title></rect>';
+   });
+   const peak=freq.indexOf(Math.max(...freq));
+   s=s.replace('distinct byte values</p>', 'distinct byte values · most frequent: '+esc(byteName(peak))+' ('+freq[peak].toFixed(2)+'%'+')</p>');
+   for(const b of [0,64,128,192,255]){
+     const anchor=b===0?'start':b===255?'end':'middle';
+     s+='<text x="'+(L+(b+.5)*iw/256)+'" y="'+(H-13)+'" text-anchor="'+anchor+'" font-size="11">'+b+'</text>';
+   }
+   return s+'</svg></div>';
+ }).join('')+ '<p class="note" style="text-align:center">Horizontal axis: byte value (0–255). Vertical axis: share of the file’s bytes.</p>';
+}
+
+// Pigeonhole
+let pn=3,inputs=[],outputs=[],placed=[];
+function pgInit(){
+ pn=Number($('pgBits').value);inputs=[];outputs=[];placed=[];
+ for(let i=0;i<2**pn;i++)inputs.push(i.toString(2).padStart(pn,'0'));
+ for(let k=0;k<pn;k++)for(let i=0;i<2**k;i++)outputs.push(k===0?'':i.toString(2).padStart(k,'0'));
+ pgRender();
+}
+function pgPlace(j){
+ if(placed.length>=inputs.length)return;
+ placed.push(j);pgRender();
+}
+function freeBox(){
+ const counts=outputs.map((_,j)=>placed.filter(x=>x===j).length);
+ const free=counts.indexOf(0);return free>=0?free:counts.indexOf(Math.min(...counts));
+}
+function pgRender(){
+ const counts=outputs.map(()=>[]);
+ placed.forEach((j,i)=>counts[j].push(i));
+ $('pgInputLabel').textContent=inputs.length+' possible files with exactly '+pn+(pn===1?' bit':' bits');
+ $('pgFiles').innerHTML=inputs.map((v,i)=>{
+   const cls=i<placed.length?(counts[placed[i]].length>1?' collision':' done'):'';
+   return '<div class="pg-file'+cls+'">'+v+'</div>';
+ }).join('');
+ $('pgBoxLabel').textContent=outputs.length+' possible shorter '+(outputs.length===1?'output':'outputs')+' · '+placed.length+' of '+inputs.length+' files placed';
+ const boxes=$('pgBoxes');boxes.replaceChildren();
+ outputs.forEach((v,j)=>{
+   const b=el('button',undefined,'box'+(counts[j].length>1?' collision':counts[j].length?' filled':''));
+   b.append(el('small',v===''?'empty file':v.length+(v.length===1?' bit: ':' bits: ')+v));
+   b.append(el('span',counts[j].length?counts[j].map(i=>inputs[i]).join(', '):'—','content'));
+   b.title='Put the next input file into output '+(v===''?'empty file':v);
+   b.style.cursor=placed.length===inputs.length?'default':'pointer';
+   b.onclick=()=>pgPlace(j);boxes.append(b);
+ });
+ const collision=counts.findIndex(c=>c.length>1);
+ if(collision>=0){
+   const v=outputs[collision];
+   $('pgStatus').textContent='Collision: '+counts[collision].map(i=>inputs[i]).join(' and ')+' now decode from the same output ('+(v||'empty file')+'). The decompressor can’t tell them apart.';
+   $('pgStatus').style.color='var(--bad)';
+ }else{
+   $('pgStatus').style.color='';
+   $('pgStatus').textContent=placed.length===0?'No files placed yet.':placed.length===outputs.length?'Every shorter output is occupied. The next file has nowhere new to go.':'So far, every placed file has its own output.';
+ }
+ $('pgFormula').textContent='n = '+pn+': 2ⁿ = '+fmt(2**pn)+' files. Shorter files: '+Array.from({length:pn},(_,k)=>'2'+superscript(k)).join(' + ')+' = '+fmt(2**pn-1)+'.';
+ $('pgNext').disabled=$('pgAll').disabled=placed.length===inputs.length;
+}
+function superscript(n){return String(n).replace(/./g,c=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(c)]);}
+$('pgBits').onchange=pgInit;
+$('pgNext').onclick=()=>pgPlace(freeBox());
+$('pgAll').onclick=()=>{while(placed.length<inputs.length)placed.push(freeBox());pgRender();};
+$('pgReset').onclick=pgInit;
+
+// Live toy compressor
+let randomInput=null;
+function same(a,b){return a.length===b.length&&a.every((v,i)=>v===b[i]);}
+function renderTry(){
+ const input=randomInput||utf8($('tryText').value);
+ const r1=toyRound(input),r2=toyRound(r1.output);
+ const vals=[input.length,r1.output.length,r2.output.length],max=Math.max(1,...vals);
+ $('tryBars').innerHTML=vals.map((v,i)=>'<div class="tryrow"><span>'+['Original','Round 1','Round 2'][i]+'</span><div class="track"><div class="fill" style="width:'+(100*v/max)+'%"></div></div><span class="num">'+fmt(v)+' bytes</span></div>').join('');
+ const ok=same(input,toyDecode(toyDecode(r2.output)));
+ const m1=r1.tokens.filter(t=>t.dist).length,m2=r2.tokens.filter(t=>t.dist).length;
+ $('tryStatus').textContent=(randomInput?'Using '+input.length+' random bytes generated in your browser. ':'')+'Back-references: '+m1+' in round 1, '+m2+' in round 2. '+(ok?'Decoding both rounds restored the original exactly.':'Decoding check failed.');
+ const dump=a=>a.length?[...a].map(hex).join(' '):'(empty)';
+ $('tryBytes').textContent='Round 1 (hex):\n'+dump(r1.output)+'\n\nRound 2 (hex):\n'+dump(r2.output);
+}
+$('tryText').value=demo;
+$('tryText').addEventListener('input',()=>{randomInput=null;renderTry();});
+function setSample(s){randomInput=null;$('tryText').value=s;renderTry();}
+$('sampleRepeat').onclick=()=>setSample(demo);
+$('sampleShort').onclick=()=>setSample('Hello!');
+$('sampleClear').onclick=()=>setSample('');
+$('sampleRandom').onclick=()=>{randomInput=crypto.getRandomValues(new Uint8Array(256));$('tryText').value='[256 random bytes; type here to replace them]';renderTry();};
+
+// Notes, method, sources
+const bx=D.datasets.books.results.xz;
+$('compareXZ').textContent=fmt(bx[1].size)+' bytes with xz versus '+fmt(B[1].size)+' bytes with ZIP.';
+const jz=D.datasets.json.results.zip,jg=D.datasets.json.results.gzip;
+$('jsonException').textContent='The JSON sample went from '+fmt(jz[1].size)+' to '+fmt(jz[2].size)+' bytes in its second ZIP round ('+signed(jz[2].delta)+'), and from '+fmt(jg[1].size)+' to '+fmt(jg[2].size)+' with gzip ('+signed(jg[2].delta)+').';
+$('methodCommands').innerHTML='<pre><code>python3 measure.py</code></pre>'+tools.map(t=>'<p style="margin-bottom:8px"><strong>'+names[t]+'</strong>: <code>'+esc(D.commands[t])+'</code></p>').join('')+'<p style="margin-bottom:0">Each command or call reads the previous round’s output. The script downloads the public input data and saves the measurements.</p>';
+$('verifiedCount').textContent=fmt(Object.values(D.datasets).reduce((n,ds)=>n+Object.values(ds.results).reduce((m,r)=>m+r.length-1,0),0))+' of '+fmt(Object.keys(D.datasets).length*tools.length*D.rounds);
+$('hashTable').innerHTML='<caption>Input fingerprints (SHA-256)</caption><thead><tr><th>Input</th><th>Bytes</th></tr></thead><tbody>'+Object.values(D.datasets).map(ds=>'<tr><td style="white-space:normal"><strong>'+esc(ds.label)+'</strong><br><code class="small" style="word-break:break-all">'+ds.sha256+'</code></td><td>'+fmt(ds.size)+'</td></tr>').join('')+'</tbody>';
+$('bookLinks').innerHTML='Project Gutenberg: '+D.datasets.books.sources.map(b=>'<a href="'+esc(b.url)+'">'+esc(b.title)+'</a>').join(', ');
+const measured=new Date(D.measured_at);
+const zone=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Warsaw',timeZoneName:'shortOffset'}).formatToParts(measured).find(p=>p.type==='timeZoneName').value;
+$('footerMeasure').textContent='Measured on '+D.measured_at.slice(0,10)+' at '+D.measured_at.slice(11,16)+' (Europe/Warsaw, '+zone+') with '+tools.map(t=>D.versions[t]).join(', ')+'.';
+
+renderAnim();renderDataset();pgInit();renderTry();
+let resizeTimer;
+window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{renderSize();renderHist();},100);});
+
+</script>
+</body>
+</html>
